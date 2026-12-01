@@ -1,6 +1,3 @@
-[workspace]
-members = [".", "demo"]
-
 [package]
 name = "htmx-rust"
 version = "0.0.2"
@@ -12,21 +9,21 @@ homepage = "https://github.com/funkode-io/htmx-rust"
 readme = "README.md"
 keywords = ["htmx", "maud", "ssr", "web", "axum"]
 categories = ["web-programming"]
-exclude = ["/browser-tests"]
 
 [features]
 default = ["maud"]
 maud = ["dep:maud"]
 
 [dependencies]
-axum = { version = "0.8", default-features = false }
-form_urlencoded = "1"
 maud = { version = "0.27", optional = true }
-serde = "1"
-serde_html_form = "0.4"
 
-[dev-dependencies]
-http-body-util = "0.1"
-serde = { version = "1", features = ["derive"] }
-tokio = { version = "1", features = ["macros", "rt"] }
-tower = { version = "0.5", features = ["util"] }
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+unreachable = "deny"
+todo = "deny"
+unimplemented = "deny"
+indexing_slicing = "deny"
+string_slice = "deny"
+disallowed_macros = "deny"

@@ -1,0 +1,28 @@
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+allow-indexing-slicing-in-tests = true
+
+[[disallowed-macros]]
+path = "std::assert"
+reason = "production code does not panic (docs/adr/0006); a test file allows `clippy::disallowed_macros`"
+
+[[disallowed-macros]]
+path = "std::assert_eq"
+reason = "production code does not panic (docs/adr/0006); a test file allows `clippy::disallowed_macros`"
+
+[[disallowed-macros]]
+path = "std::assert_ne"
+reason = "production code does not panic (docs/adr/0006); a test file allows `clippy::disallowed_macros`"
+
+[[disallowed-macros]]
+path = "std::debug_assert"
+reason = "production code does not panic (docs/adr/0006); a test file allows `clippy::disallowed_macros`"
+
+[[disallowed-macros]]
+path = "std::debug_assert_eq"
+reason = "production code does not panic (docs/adr/0006); a test file allows `clippy::disallowed_macros`"
+
+[[disallowed-macros]]
+path = "std::debug_assert_ne"
+reason = "production code does not panic (docs/adr/0006); a test file allows `clippy::disallowed_macros`"
