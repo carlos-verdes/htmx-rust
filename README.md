@@ -10,7 +10,7 @@ A request is a URL and a method.
 
 1. A **controller** answers that method at that URL. It receives the request and calls one use case of the app.
 2. The use case returns a **resource**: a read model, an aggregate, an entity. A resource says where it is found and what can be reached from it: its canonical URL, and its related URLs, each with a relation such as `next` or `cancel`.
-3. A **presenter** turns the result, an error included, into a status and either a redirect or a view.
+3. A **presenter** turns the result, an error included, into a status, a `Location` and a view when there is something to show.
 4. A **view** draws the resources it receives: their state and their URLs. It is a pure function.
 5. The library draws that view inside the views around it, and with htmx it sends only the part a click asked for.
 
@@ -26,14 +26,14 @@ REST describes the web of pages, links and forms. htmx-rust holds an app to its 
 | **Self-descriptive messages** | Real status codes. A missing resource is a 404 drawn where the resource would have been. |
 | **Hypermedia as the engine of application state** | Plain `<a href>` links and plain forms. A resource gives its own links, each with a relation and only when its state allows it, and no URL is written by hand. |
 | **Cache** | One URL can answer with the whole document or with one part of it; every response says so (`Vary`), so caches stay correct. |
-| **Code on demand** (optional) | htmx is an enhancement. Every page and form works without JavaScript. |
+| **Code on demand** (optional) | htmx is an enhancement. Every link and form works without JavaScript. |
 
 ## Principles
 
 - **URL as state.** The address bar always says what is on screen.
 - **The server leads.** The server decides what each response contains; the browser shows it.
 - **Fast.** No work per request that the types could do.
-- **No panics.** What can fail returns an error; clippy refuses the rest.
+- **No panics.** What can fail returns an error.
 - **Unopinionated core.** The core writes no HTML and chooses no styling. [maud](https://maud.lambda.xyz) is supported out of the box and can be switched off.
 - **Ready for agents.** Few concepts, one way to do each thing, and mistakes caught by the compiler.
 

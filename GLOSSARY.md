@@ -15,7 +15,7 @@ What identifies a resource, wherever it is found.
 _Avoid_: Id, key
 
 **Resource**:
-What a URL locates and a URN identifies, as a use case returns it: a read model, an aggregate, an entity.
+What a URL locates, as a use case returns it: a read model, an aggregate, an entity.
 _Avoid_: Model, data, props
 
 **Controller**:

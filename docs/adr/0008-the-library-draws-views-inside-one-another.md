@@ -1,6 +1,6 @@
 # The library draws views inside one another, following the `up` link
 
-A view draws only what goes inside the outlet it is drawn in and knows nothing of what is around it, so one view can be shown in more than one container. Putting views together is the library's work: the view shown at a URL is drawn in the outlet of the view shown at that URL's `up` link, and so on, to any depth, until a URL with no `up`, whose view is the whole document.
+A view draws only what goes inside the outlet it is drawn in and knows nothing of what is around it, so one view can be shown in more than one container. Putting views together is the library's work: the view shown at a URL is drawn in the outlet of the view shown at that URL's `up` link, and so on, to any depth, until a URL with no `up`, whose view is the whole document. A URL gives its `up` link itself, with no resource, so the views around a failure are known when the use case returns none ([ADR 4](0004-a-failure-is-drawn-in-the-place-of-the-view.md)).
 
 ## Considered Options
 
