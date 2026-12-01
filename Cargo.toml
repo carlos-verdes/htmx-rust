@@ -28,6 +28,9 @@ workspace = true
 [workspace]
 members = [".", "demo"]
 
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
 [workspace.lints.clippy]
 # Off here so that tests may use them; `cargo no-panic` refuses them in production code.
 disallowed_macros = "allow"
