@@ -1,0 +1,49 @@
+use axum::http::request::Parts;
+use htmx_rust::{Answer, Get, Html, ResourceUrl, UrlPath, View};
+use maud::{DOCTYPE, html};
+
+use crate::Clinic;
+
+pub struct HomeUrl;
+
+impl ResourceUrl for HomeUrl {
+    const PATH: UrlPath = UrlPath::ROOT;
+}
+
+impl Get for HomeUrl {
+    type State = Clinic;
+    type Resource = Home;
+    type View = HomeView;
+
+    async fn get(_request: &Parts, clinic: &Clinic) -> Home {
+        clinic.home().await
+    }
+
+    fn present(home: Home) -> Answer<HomeView> {
+        Answer::ok(HomeView(home))
+    }
+}
+
+pub struct Home {
+    pub clinic: &'static str,
+}
+
+pub struct HomeView(Home);
+
+impl View for HomeView {
+    fn draw(&self) -> Html {
+        html! {
+            (DOCTYPE)
+            html lang="en" {
+                head {
+                    meta charset="utf-8";
+                    title { (self.0.clinic) }
+                }
+                body {
+                    h1 { (self.0.clinic) }
+                }
+            }
+        }
+        .into()
+    }
+}

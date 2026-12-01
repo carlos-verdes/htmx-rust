@@ -2,7 +2,7 @@
 
 Server-rendered Rust web apps with [htmx](https://htmx.org) and [axum](https://github.com/tokio-rs/axum), built on how the web already works: every URL locates a resource, the server answers with HTML, and links and forms are the only way to move.
 
-**Status: starting again.** A first model was removed, and the one below is being built one small step at a time ([the plan](https://github.com/funkode-io/htmx-rust/issues/37)). Today the library holds only `Html`, the type of HTML that a template engine has already rendered and escaped.
+**Status: being built**, one small step at a time ([the plan](https://github.com/funkode-io/htmx-rust/issues/37)). Today one URL answers GET: the [demo's home](demo/src/home.rs) shows its URL type, controller, resource, presenter and view. The links of a resource, views inside views, statuses other than `200`, POST and htmx are not built yet.
 
 ## How a request is answered
 
@@ -37,6 +37,10 @@ REST describes the web of pages, links and forms. htmx-rust holds an app to its 
 - **Unopinionated core.** The core writes no HTML and chooses no styling. [maud](https://maud.lambda.xyz) is supported out of the box and can be switched off.
 - **Ready for agents.** Few concepts, one way to do each thing, and mistakes caught by the compiler.
 
+## Demo
+
+`cargo run --package htmx-rust-demo`, then open <http://127.0.0.1:3000>.
+
 ## Documentation
 
 - [Glossary](GLOSSARY.md): the words this project uses.
@@ -44,4 +48,4 @@ REST describes the web of pages, links and forms. htmx-rust holds an app to its 
 
 ## License
 
-Licensed under the [MIT License](LICENSE).
+Licensed under the [MIT License](./LICENSE).
