@@ -3,3 +3,9 @@
 Production code is the library and everything that runs in an app built on it, the demo included. It does not panic: no `panic!`, `unwrap`, `expect`, `assert!` or any other instruction of that kind, at startup or while a request is served. What can fail returns an error to its caller.
 
 Tests are not production code: a test fails by panicking.
+
+The list of instructions that clippy refuses is kept once, for every crate of the workspace, so a new crate is held to the rule without copying anything.
+
+## Considered Options
+
+- **The list in the first lines of each crate**: a crate that leaves them out is not checked, and nothing says so.

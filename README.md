@@ -2,16 +2,16 @@
 
 Server-rendered Rust web apps with [htmx](https://htmx.org) and [axum](https://github.com/tokio-rs/axum), built on how the web already works: every URL locates a resource, the server answers with HTML, and links and forms are the only way to move.
 
-**Status: starting again.** A first model was removed, and the one below is being built one small step at a time ([the plan](https://github.com/funkode-io/htmx-rust/issues/37)). Today the library holds only `Html`, the type of HTML that a template engine has already rendered and escaped.
+**Status: being built**, one small step at a time ([the plan](https://github.com/funkode-io/htmx-rust/issues/37)). Today one URL answers GET: the [demo's home](https://github.com/funkode-io/htmx-rust/blob/main/demo/src/home.rs) shows its URL type, controller, resource, presenter and view. The links of a resource, views inside views, statuses other than `200`, POST and htmx are not built yet.
 
 ## How a request is answered
 
-A request is a URL and a method.
+A request is a URL and a method. Each kind of URL is a type that says its path, and the app names the URL types it answers: the library builds a plain `axum::Router` from them.
 
-1. A **controller** answers that method at that URL. It receives the request and calls one use case of the app.
+1. A **controller** answers that method at that URL. It receives the request and calls one use case of the app. It and the presenter are the two functions of one trait implemented on the URL type, such as `Get`.
 2. The use case returns a **resource**: a read model, an aggregate, an entity. A resource says where it is found and what can be reached from it: its canonical URL, and its related URLs, each with a relation such as `next` or `cancel`.
 3. A **presenter** turns the result, an error included, into a status, a `Location` and a view when there is something to show.
-4. A **view** draws the resources it receives: their state and their URLs. It is a pure function.
+4. A **view** is a type that holds the resources the presenter gives it, and draws them: their state and their URLs. It is pure: it does not wait and cannot fail.
 5. The library draws that view inside the views around it, and with htmx it sends only the part a click asked for.
 
 ## REST, as it was meant
@@ -37,6 +37,10 @@ REST describes the web of pages, links and forms. htmx-rust holds an app to its 
 - **Unopinionated core.** The core writes no HTML and chooses no styling. [maud](https://maud.lambda.xyz) is supported out of the box and can be switched off.
 - **Ready for agents.** Few concepts, one way to do each thing, and mistakes caught by the compiler.
 
+## Demo
+
+`cargo run --package htmx-rust-demo`, then open <http://127.0.0.1:3000>.
+
 ## Documentation
 
 - [Glossary](GLOSSARY.md): the words this project uses.
@@ -44,4 +48,4 @@ REST describes the web of pages, links and forms. htmx-rust holds an app to its 
 
 ## License
 
-Licensed under the [MIT License](LICENSE).
+Licensed under the [MIT License](./LICENSE).

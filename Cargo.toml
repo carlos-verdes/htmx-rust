@@ -15,9 +15,20 @@ default = ["maud"]
 maud = ["dep:maud"]
 
 [dependencies]
+axum = { version = "0.8", default-features = false }
 maud = { version = "0.27", optional = true }
 
-[lints.clippy]
-# Off here so that tests may use them; `src/lib.rs` refuses them in production code.
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt"] }
+tower = { version = "0.5", features = ["util"] }
+
+[lints]
+workspace = true
+
+[workspace]
+members = [".", "demo"]
+
+[workspace.lints.clippy]
+# Off here so that tests may use them; `cargo no-panic` refuses them in production code.
 disallowed_macros = "allow"
 disallowed_methods = "allow"

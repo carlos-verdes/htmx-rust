@@ -8,7 +8,7 @@ The rules each word is held to, and the reasons for them, are in the [decision r
 
 **URL**:
 Where a resource is found: it locates a resource and does not identify it.
-_Avoid_: Identifier, identity, route
+_Avoid_: Identifier, identity
 
 **URN**:
 What identifies a resource, wherever it is found.
@@ -18,13 +18,21 @@ _Avoid_: Id, key
 What a URL locates, as a use case returns it: a read model, an aggregate, an entity.
 _Avoid_: Model, data, props
 
+**Route**:
+What an app gives the library for each URL type it answers: the type, at its path, with what answers each method there.
+_Avoid_: Mapping, binding, registration
+
 **Controller**:
 What answers one method at one URL.
 _Avoid_: Handler, action, endpoint
 
 **Presenter**:
-What turns the result of a use case, an error included, into a status, a `Location` and a view when there is something to show.
+What turns the result of a use case, an error included, into an answer.
 _Avoid_: Responder, renderer
+
+**Answer**:
+What a presenter gives for a request: a status, a `Location` when the status needs one, and a view when there is something to show.
+_Avoid_: Outcome, result
 
 **View**:
 What draws resources as HTML: their state and their URLs.
