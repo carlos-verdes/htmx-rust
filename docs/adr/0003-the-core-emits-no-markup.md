@@ -1,6 +1,6 @@
 # The core emits no markup and passes HTML as `Html`
 
-The core routes and cuts; it writes no HTML of its own and never puts data into HTML, so escaping stays entirely in the template engine. What views return is `Html`, a marker meaning "an engine already rendered and escaped this". An `Html` comes from an engine's conversion (maud's `Markup`, behind the `maud` feature, on by default) or from one deliberately named constructor for trusted strings. What the core hands the app is a normal `axum::Router<S>`: it wraps nothing.
+The core routes and cuts; it writes no HTML of its own and never puts data into HTML, so escaping stays entirely in the template engine. What views return is `Html`, a marker meaning "an engine already rendered and escaped this". An `Html` comes from an engine's conversion (maud's `Markup`, behind the `maud` feature, on by default) or from one deliberately named constructor for trusted strings.
 
 ## Considered Options
 
