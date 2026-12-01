@@ -1,14 +1,21 @@
-// The README's example is written with maud, so it is the crate's documentation
-// only where it compiles.
-#![cfg_attr(feature = "maud", doc = include_str!("../README.md"))]
 #![cfg_attr(
-    not(feature = "maud"),
-    doc = "Server-rendered web apps with htmx and axum, where the URL alone decides what the browser shows."
+    not(test),
+    forbid(
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::panic,
+        clippy::unreachable,
+        clippy::todo,
+        clippy::unimplemented,
+        clippy::indexing_slicing,
+        clippy::string_slice,
+        clippy::arithmetic_side_effects,
+        clippy::disallowed_macros,
+        clippy::disallowed_methods
+    )
 )]
+#![doc = include_str!("../README.md")]
 
 mod html;
-mod url;
-mod view;
 
 pub use html::Html;
-pub use view::{NoParent, Outlet, Parent, View, Views};

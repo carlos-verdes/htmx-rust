@@ -1,7 +1,0 @@
-{
-  "name": "htmx-rust-demo",
-  "private": true,
-  "dependencies": {
-    "htmx.org": "4.0.2"
-  }
-}
