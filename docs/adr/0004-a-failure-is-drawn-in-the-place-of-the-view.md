@@ -1,6 +1,6 @@
 # A failure is drawn in the place of the view
 
-A view cannot fail. When a use case fails (the catalog does not exist), the presenter turns the error into a status code and a view of the failure, drawn where the view of that URL would have been: the views around it stay on a full load, and htmx 4 swaps it into the same outlet on a click. When views are drawn inside one another, the first answer that is not `200` is drawn in its place and nothing is drawn inside it. A redirect is not drawn: it is sent to the browser.
+A view cannot fail. When a use case fails (the doctor does not exist), the presenter turns the error into a status code and a view of the failure, drawn where the view of that URL would have been: the views around it stay on a full load, and htmx 4 swaps it into the same outlet on a click. When views are drawn inside one another, the first answer that is not `200` is drawn in its place and nothing is drawn inside it. A redirect is not drawn: it is sent to the browser.
 
 An empty result is not a failure: it answers 200 and the view draws it as ordinary content, such as "nothing found" for a search or a filter that matches nothing.
 
