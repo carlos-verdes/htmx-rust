@@ -25,7 +25,7 @@ fn main() -> Result<(), Box<dyn Error>> {
 
 async fn serve(clinic: Clinic) -> Result<(), Box<dyn Error>> {
     let app = UrlRoutes::new()
-        .get::<HomeUrl>()
+        .route_get_to::<HomeUrl>()
         .router()?
         .with_state(clinic);
     let listener = TcpListener::bind("127.0.0.1:3000").await?;

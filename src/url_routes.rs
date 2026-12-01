@@ -29,9 +29,9 @@ where
         Self { routes: Vec::new() }
     }
 
-    /// Adds the route of `U`, answered by its `Get`.
+    /// GET at the path of `U` is answered by the controller and the presenter of `U`.
     #[track_caller]
-    pub fn get<U>(mut self) -> Self
+    pub fn route_get_to<U>(mut self) -> Self
     where
         U: Get<State = S> + 'static,
     {

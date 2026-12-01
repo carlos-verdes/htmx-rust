@@ -68,7 +68,7 @@ impl Get for SecondHomeUrl {
 async fn get_at_a_url_answers_200_with_the_html_its_view_draws() {
     let clinic = Clinic { name: "Seaside" };
     let app = UrlRoutes::new()
-        .get::<HomeUrl>()
+        .route_get_to::<HomeUrl>()
         .router()
         .unwrap()
         .with_state(clinic);
@@ -90,9 +90,9 @@ async fn get_at_a_url_answers_200_with_the_html_its_view_draws() {
 #[test]
 fn two_url_types_that_answer_get_at_one_path_are_an_error_that_names_both_and_their_lines() {
     let first_line = line!() + 1;
-    let routes = UrlRoutes::new().get::<HomeUrl>();
+    let routes = UrlRoutes::new().route_get_to::<HomeUrl>();
     let second_line = line!() + 1;
-    let router = routes.get::<SecondHomeUrl>().router();
+    let router = routes.route_get_to::<SecondHomeUrl>().router();
 
     let error = router.unwrap_err().to_string();
 
@@ -113,10 +113,13 @@ fn two_url_types_that_answer_get_at_one_path_are_an_error_that_names_both_and_th
 #[test]
 fn router_is_an_error_only_when_a_path_repeats_and_names_the_first_two_added() {
     assert!(UrlRoutes::<Clinic>::new().router().is_ok());
-    assert!(UrlRoutes::new().get::<HomeUrl>().router().is_ok());
+    assert!(UrlRoutes::new().route_get_to::<HomeUrl>().router().is_ok());
 
-    let routes = UrlRoutes::new().get::<HomeUrl>();
-    let router = routes.get::<HomeUrl>().get::<SecondHomeUrl>().router();
+    let routes = UrlRoutes::new().route_get_to::<HomeUrl>();
+    let router = routes
+        .route_get_to::<HomeUrl>()
+        .route_get_to::<SecondHomeUrl>()
+        .router();
 
     let error = router.unwrap_err().to_string();
     assert!(error.contains("`get::HomeUrl` at `/`"), "{error}");
