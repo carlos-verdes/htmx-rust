@@ -1,5 +1,5 @@
 [alias]
-# Clippy refuses what can panic in production code: every library and binary of the workspace, tests left out.
+# Clippy refuses what can panic or end the process in production code: every library and binary of the workspace, tests left out.
 no-panic = [
     "clippy", "--workspace", "--lib", "--bins", "--",
     "-F", "clippy::unwrap_used",
@@ -8,6 +8,7 @@ no-panic = [
     "-F", "clippy::unreachable",
     "-F", "clippy::todo",
     "-F", "clippy::unimplemented",
+    "-F", "clippy::exit",
     "-F", "clippy::indexing_slicing",
     "-F", "clippy::string_slice",
     "-F", "clippy::arithmetic_side_effects",
