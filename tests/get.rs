@@ -88,11 +88,24 @@ async fn get_at_a_url_answers_200_with_the_html_its_view_draws() {
 }
 
 #[test]
-fn two_url_types_that_answer_get_at_one_path_are_an_error() {
-    let router = Urls::new().get::<HomeUrl>().get::<SecondHomeUrl>().router();
+fn two_url_types_that_answer_get_at_one_path_are_an_error_that_names_both_and_their_lines() {
+    let first_line = line!() + 1;
+    let urls = Urls::new().get::<HomeUrl>();
+    let second_line = line!() + 1;
+    let router = urls.get::<SecondHomeUrl>().router();
 
-    assert_eq!(
-        router.unwrap_err().to_string(),
-        "GET at `/` is answered by more than one URL type"
+    let error = router.unwrap_err().to_string();
+
+    assert!(
+        error.starts_with(&format!(
+            "GET at `/` is answered by `get::HomeUrl`, added at tests/get.rs:{first_line}:"
+        )),
+        "{error}"
+    );
+    assert!(
+        error.contains(&format!(
+            " and by `get::SecondHomeUrl`, added at tests/get.rs:{second_line}:"
+        )),
+        "{error}"
     );
 }

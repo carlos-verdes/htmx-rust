@@ -1,17 +1,22 @@
-use std::{error::Error, fmt};
+use std::{any::type_name, error::Error, fmt, panic::Location};
 
 use axum::{
     Router,
     extract::{Request, State},
-    routing,
+    routing::{self, MethodRouter},
 };
 
 use crate::{Answer, Get, UrlPath};
 
 /// The URLs an app answers, from which the library builds the app's router.
 pub struct Urls<S> {
-    router: Result<Router<S>, AnsweredTwice>,
-    answering_get: Vec<UrlPath>,
+    answering_get: Vec<GetAt<S>>,
+}
+
+struct GetAt<S> {
+    path: UrlPath,
+    added: Added,
+    answer: MethodRouter<S>,
 }
 
 impl<S> Urls<S>
@@ -20,36 +25,48 @@ where
 {
     pub fn new() -> Self {
         Self {
-            router: Ok(Router::new()),
             answering_get: Vec::new(),
         }
     }
 
     /// Adds what answers GET at `U`.
-    pub fn get<U>(self) -> Self
+    #[track_caller]
+    pub fn get<U>(mut self) -> Self
     where
         U: Get<State = S> + 'static,
     {
-        let Self {
-            router,
-            mut answering_get,
-        } = self;
-        let router = router.and_then(|router| {
-            if answering_get.contains(&U::PATH) {
-                return Err(AnsweredTwice { path: U::PATH });
-            }
-            answering_get.push(U::PATH);
-            Ok(router.route(U::PATH.as_str(), routing::get(answer_get::<U>)))
+        self.answering_get.push(GetAt {
+            path: U::PATH,
+            added: Added {
+                url_type: type_name::<U>(),
+                at: Location::caller(),
+            },
+            answer: routing::get(answer_get::<U>),
         });
-        Self {
-            router,
-            answering_get,
-        }
+        self
     }
 
     /// A plain axum router that answers at every URL added.
     pub fn router(self) -> Result<Router<S>, AnsweredTwice> {
-        self.router
+        let mut router = Router::new();
+        let mut answered = Vec::<(UrlPath, Added)>::new();
+        for GetAt {
+            path,
+            added,
+            answer,
+        } in self.answering_get
+        {
+            if let Some((_, first)) = answered.iter().find(|(earlier, _)| *earlier == path) {
+                return Err(AnsweredTwice {
+                    path,
+                    first: *first,
+                    second: added,
+                });
+            }
+            answered.push((path, added));
+            router = router.route(path.as_str(), answer);
+        }
+        Ok(router)
     }
 }
 
@@ -67,19 +84,34 @@ async fn answer_get<U: Get>(State(state): State<U::State>, request: Request) -> 
     U::present(U::get(&request, &state).await)
 }
 
-/// Two URL types answer GET at one path, so a request there has no single answer.
+/// GET at one path was added twice, so a request there has no single answer.
 #[derive(Debug, PartialEq, Eq)]
 pub struct AnsweredTwice {
     path: UrlPath,
+    first: Added,
+    second: Added,
+}
+
+/// A URL type, and the line of the app that added it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Added {
+    url_type: &'static str,
+    at: &'static Location<'static>,
 }
 
 impl fmt::Display for AnsweredTwice {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
             formatter,
-            "GET at `{}` is answered by more than one URL type",
-            self.path
+            "GET at `{}` is answered by {} and by {}",
+            self.path, self.first, self.second
         )
+    }
+}
+
+impl fmt::Display for Added {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "`{}`, added at {}", self.url_type, self.at)
     }
 }
 
