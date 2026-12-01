@@ -6,3 +6,27 @@ disallowed-macros = [
     "std::debug_assert_eq",
     "std::debug_assert_ne",
 ]
+
+[[disallowed-methods]]
+path = "str::split_at"
+reason = "it panics off a character boundary; `split_at_checked` returns an `Option`"
+
+[[disallowed-methods]]
+path = "str::split_at_mut"
+reason = "it panics off a character boundary; `split_at_mut_checked` returns an `Option`"
+
+[[disallowed-methods]]
+path = "slice::split_at"
+reason = "it panics past the end; `split_at_checked` returns an `Option`"
+
+[[disallowed-methods]]
+path = "slice::split_at_mut"
+reason = "it panics past the end; `split_at_mut_checked` returns an `Option`"
+
+[[disallowed-methods]]
+path = "core::cell::RefCell::borrow"
+reason = "it panics when the value is mutably borrowed; `try_borrow` returns a `Result`"
+
+[[disallowed-methods]]
+path = "core::cell::RefCell::borrow_mut"
+reason = "it panics when the value is borrowed; `try_borrow_mut` returns a `Result`"

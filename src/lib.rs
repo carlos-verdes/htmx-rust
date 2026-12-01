@@ -10,7 +10,8 @@
         clippy::indexing_slicing,
         clippy::string_slice,
         clippy::arithmetic_side_effects,
-        clippy::disallowed_macros
+        clippy::disallowed_macros,
+        clippy::disallowed_methods
     )
 )]
 #![doc = include_str!("../README.md")]

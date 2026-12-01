@@ -18,5 +18,6 @@ maud = ["dep:maud"]
 maud = { version = "0.27", optional = true }
 
 [lints.clippy]
-# Off here so that tests may assert; `src/lib.rs` refuses it in production code.
+# Off here so that tests may use them; `src/lib.rs` refuses them in production code.
 disallowed_macros = "allow"
+disallowed_methods = "allow"
