@@ -1,5 +1,3 @@
-#![allow(clippy::disallowed_macros)]
-
 use htmx_rust::Html;
 
 #[test]

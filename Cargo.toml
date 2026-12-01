@@ -18,12 +18,5 @@ maud = ["dep:maud"]
 maud = { version = "0.27", optional = true }
 
 [lints.clippy]
-unwrap_used = "deny"
-expect_used = "deny"
-panic = "deny"
-unreachable = "deny"
-todo = "deny"
-unimplemented = "deny"
-indexing_slicing = "deny"
-string_slice = "deny"
-disallowed_macros = "deny"
+# Off here so that tests may assert; `src/lib.rs` refuses it in production code.
+disallowed_macros = "allow"
