@@ -1,6 +1,6 @@
 # A controller, a presenter and a view each do one thing
 
-A request is a URL and a method. A controller answers one method at one URL: it receives the whole request, calls one use case and is the only piece that waits. GET returns the current state of a resource and POST acts on it. A presenter turns what the use case returned, an error included, into a status, a `Location` and a view when there is something to show; it cannot fail and writes no URL by hand. A view receives only resources and draws their state and their URLs; it is pure: it does not wait, cannot fail, and sees neither the request nor the application's state.
+A request is a URL and a method. A controller answers one method at one URL: it receives the whole request, calls one use case and is the only piece that waits. A presenter turns what the use case returned, an error included, into a status, a `Location` and a view when there is something to show; it cannot fail and writes no URL by hand. A view receives only resources and draws their state and their URLs; it is pure: it does not wait, cannot fail, and sees neither the request nor the application's state.
 
 ## Considered Options
 

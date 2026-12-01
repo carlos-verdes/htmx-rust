@@ -4,9 +4,11 @@ use htmx_rust::Html;
 
 #[test]
 fn a_trusted_string_is_kept_as_it_is() {
-    let html = Html::trusted("<b>tea & milk</b>");
+    let markup = "<b>tea & milk</b>";
 
-    assert_eq!(html.as_str(), "<b>tea & milk</b>");
+    let html = Html::trusted(markup);
+
+    assert_eq!(html.as_str(), markup);
 }
 
 #[cfg(feature = "maud")]

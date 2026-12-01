@@ -13,7 +13,7 @@ What identifies a resource, wherever it is found. It belongs to the app: one per
 _Avoid_: Id, key
 
 **Resource**:
-What a use case returns: a read model, an aggregate, an entity. It is located: it always gives its canonical URL, the preferred one among those it is found at, and it gives its related URLs, each with a relation (`next`, `cancel`), only when its state allows them.
+What a URL locates and a URN identifies, as a use case returns it: a read model, an aggregate, an entity. It is located: it always gives its canonical URL, the preferred one among those it is found at, and it gives its related URLs, each with a relation (`next`, `cancel`), only when its state allows them.
 _Avoid_: Model, data, props
 
 **Controller**:
@@ -25,7 +25,7 @@ What turns the result of a use case, an error included, into a status, a `Locati
 _Avoid_: Responder, renderer
 
 **View**:
-What draws resources as HTML: their state and their URLs. It receives only resources and is pure: it does not wait, cannot fail, and sees neither the request nor the application's state. It draws only what goes inside its own outlet and knows nothing of what is around it.
+What draws resources as HTML: their state and their URLs. It receives only resources and is pure: it does not wait, cannot fail, and sees neither the request nor the application's state. It draws only what goes inside the outlet it is drawn in and knows nothing of what is around it.
 _Avoid_: Page, screen, section, template. Layout: a layout is how a view arranges its space (columns, a grid, a collapsible panel), which is the app's own markup
 
 **Outlet**:
