@@ -1,0 +1,9 @@
+#!/bin/sh
+# The checks of this repository, run by git before every push and by CI.
+set -eux
+cargo fmt --all --check
+cargo no-panic
+cargo clippy --workspace --all-targets -- -D warnings
+cargo clippy --package htmx-rust --all-targets --no-default-features -- -D warnings
+cargo test --workspace
+cargo test --package htmx-rust --no-default-features

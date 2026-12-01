@@ -41,6 +41,10 @@ REST describes the web of pages, links and forms. htmx-rust holds an app to its 
 
 `cargo run --package htmx-rust-demo`, then open <http://127.0.0.1:3000>.
 
+## Contributing
+
+Run `git config core.hooksPath .githooks` once. Every push then runs the checks that CI runs.
+
 ## Documentation
 
 - [Glossary](GLOSSARY.md): the words this project uses.
