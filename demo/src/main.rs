@@ -3,7 +3,7 @@ mod home;
 use std::error::Error;
 
 use home::{Home, HomeUrl};
-use htmx_rust::Urls;
+use htmx_rust::UrlRoutes;
 use tokio::{net::TcpListener, runtime::Runtime};
 
 #[derive(Clone)]
@@ -24,7 +24,10 @@ fn main() -> Result<(), Box<dyn Error>> {
 }
 
 async fn serve(clinic: Clinic) -> Result<(), Box<dyn Error>> {
-    let app = Urls::new().get::<HomeUrl>().router()?.with_state(clinic);
+    let app = UrlRoutes::new()
+        .get::<HomeUrl>()
+        .router()?
+        .with_state(clinic);
     let listener = TcpListener::bind("127.0.0.1:3000").await?;
     axum::serve(listener, app).await?;
     Ok(())

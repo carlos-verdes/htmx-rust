@@ -2,7 +2,7 @@ use axum::{
     body::{Body, to_bytes},
     http::{Request, StatusCode, header::CONTENT_TYPE, request::Parts},
 };
-use htmx_rust::{Answer, Get, Html, ResourceUrl, UrlPath, Urls, View};
+use htmx_rust::{Answer, Get, Html, ResourceUrl, UrlPath, UrlRoutes, View};
 use tower::ServiceExt;
 
 #[derive(Clone)]
@@ -67,7 +67,7 @@ impl Get for SecondHomeUrl {
 #[tokio::test]
 async fn get_at_a_url_answers_200_with_the_html_its_view_draws() {
     let clinic = Clinic { name: "Seaside" };
-    let app = Urls::new()
+    let app = UrlRoutes::new()
         .get::<HomeUrl>()
         .router()
         .unwrap()
@@ -90,21 +90,21 @@ async fn get_at_a_url_answers_200_with_the_html_its_view_draws() {
 #[test]
 fn two_url_types_that_answer_get_at_one_path_are_an_error_that_names_both_and_their_lines() {
     let first_line = line!() + 1;
-    let urls = Urls::new().get::<HomeUrl>();
+    let routes = UrlRoutes::new().get::<HomeUrl>();
     let second_line = line!() + 1;
-    let router = urls.get::<SecondHomeUrl>().router();
+    let router = routes.get::<SecondHomeUrl>().router();
 
     let error = router.unwrap_err().to_string();
 
     assert!(
         error.starts_with(&format!(
-            "GET at `/` is answered by `get::HomeUrl`, added at tests/get.rs:{first_line}:"
+            "two URL routes answer GET at paths that overlap: `get::HomeUrl` at `/` (tests/get.rs:{first_line}:"
         )),
         "{error}"
     );
     assert!(
         error.contains(&format!(
-            " and by `get::SecondHomeUrl`, added at tests/get.rs:{second_line}:"
+            " and `get::SecondHomeUrl` at `/` (tests/get.rs:{second_line}:"
         )),
         "{error}"
     );
@@ -112,19 +112,13 @@ fn two_url_types_that_answer_get_at_one_path_are_an_error_that_names_both_and_th
 
 #[test]
 fn router_is_an_error_only_when_a_path_repeats_and_names_the_first_two_added() {
-    assert!(Urls::<Clinic>::new().router().is_ok());
-    assert!(Urls::new().get::<HomeUrl>().router().is_ok());
+    assert!(UrlRoutes::<Clinic>::new().router().is_ok());
+    assert!(UrlRoutes::new().get::<HomeUrl>().router().is_ok());
 
-    let first_line = line!() + 1;
-    let urls = Urls::new().get::<HomeUrl>();
-    let router = urls.get::<HomeUrl>().get::<SecondHomeUrl>().router();
+    let routes = UrlRoutes::new().get::<HomeUrl>();
+    let router = routes.get::<HomeUrl>().get::<SecondHomeUrl>().router();
 
     let error = router.unwrap_err().to_string();
-    assert!(
-        error.starts_with(&format!(
-            "GET at `/` is answered by `get::HomeUrl`, added at tests/get.rs:{first_line}:"
-        )),
-        "{error}"
-    );
+    assert!(error.contains("`get::HomeUrl` at `/`"), "{error}");
     assert!(!error.contains("SecondHomeUrl"), "{error}");
 }

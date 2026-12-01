@@ -4,12 +4,12 @@ mod answer;
 mod get;
 mod html;
 mod url;
-mod urls;
+mod url_routes;
 mod view;
 
 pub use answer::Answer;
 pub use get::Get;
 pub use html::Html;
 pub use url::{ResourceUrl, UrlPath};
-pub use urls::{AnsweredTwice, Urls};
+pub use url_routes::{OverlappingUrlRoutes, UrlRoutes};
 pub use view::View;
