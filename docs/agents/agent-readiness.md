@@ -1,11 +1,11 @@
 # Agent readiness
 
-Last checked: 2026-12-01 at `1d9e4dd`, by the `agent-readiness` skill.
+Last checked: 2026-12-01 at `de47a1d`, by the `agent-readiness` skill.
 
 | Check | Status | Evidence |
 | --- | --- | --- |
 | `always-on-context` | n/a | no rule files |
-| `adr-digest` | gap | 8 decision records, no index with a `Rule` column |
+| `adr-digest` | ok | docs/adr/README.md |
 | `adr-superseded-standing` | ok |  |
 | `adr-amended` | ok |  |
 | `adr-proposed` | ok |  |
@@ -17,5 +17,5 @@ Last checked: 2026-12-01 at `1d9e4dd`, by the `agent-readiness` skill.
 | `local-gate` | ok | format: CI .githooks/pre-push:4: cargo fmt --all --check; hook .githooks/pre-push:4: cargo fmt --all --check |
 | `architecture` | gap | no heading, digest row or file name states one |
 | `ui` | ok | Cargo.toml: maud |
-| `ui-accessibility` | gap | accessibility: no rule file or decision record (9 searched) says a word of it |
-| `ui-design-system` | gap | components: no rule file or decision record (9 searched) says a word of it |
+| `ui-accessibility` | gap | accessibility: no rule file or decision record (10 searched) says a word of it |
+| `ui-design-system` | gap | components: no rule file or decision record (10 searched) says a word of it |
