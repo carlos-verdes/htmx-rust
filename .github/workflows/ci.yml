@@ -6,6 +6,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: cargo fmt --all --check
+      - run: cargo no-panic
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo clippy --package htmx-rust --all-targets --no-default-features -- -D warnings
       - run: cargo test --workspace

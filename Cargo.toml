@@ -29,6 +29,6 @@ workspace = true
 members = [".", "demo"]
 
 [workspace.lints.clippy]
-# Off here so that tests may use them; the first lines of each crate refuse them in production code.
+# Off here so that tests may use them; `cargo no-panic` refuses them in production code.
 disallowed_macros = "allow"
 disallowed_methods = "allow"
