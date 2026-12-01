@@ -4,7 +4,7 @@ A URL says where a resource is found; it does not identify it. One appointment i
 
 Each kind of URL is a type that holds everything it needs to print itself, such as `DoctorAppointmentUrl(DoctorUrl, AppointmentUrn)`. The type describes its path once, from typed pieces, and the route, the reading of a request and the printing of a link all come from that one description. A URL that could not be printed does not compile.
 
-The type implements `ResourceUrl`, which holds only what a conversion from a value cannot give: the path, needed before any request exists. Reading a request and printing a link are conversions of a value and use the standard traits. The app names the URL types it answers and the library builds the `axum::Router` from them, so a path is written once, at its type, and two URL types that answer one method at paths that overlap are an error the app receives ([ADR 6](0006-production-code-does-not-panic.md)).
+The type implements `ResourceUrl`, which holds only what a conversion from a value cannot give: the path, needed before any request exists. Reading a request and printing a link are conversions of a value and use the standard traits. The app names the URL types it answers and the library builds the `axum::Router` from them, so a path is written once, at its type, and URL types the router cannot hold together, such as two that overlap, are an error the app receives ([ADR 6](0006-production-code-does-not-panic.md)).
 
 URLs belong to resources. A resource is located: it always gives its canonical URL, the preferred one among those it is found at, and it gives its related URLs, each with a relation (`next`, `cancel`), only when its state allows them. `self` is the URL of the request, which a resource cannot know.
 

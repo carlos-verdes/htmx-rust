@@ -16,7 +16,7 @@ pub struct Urls<S> {
 struct GetAt<S> {
     path: UrlPath,
     added: Added,
-    answer: MethodRouter<S>,
+    method_router: MethodRouter<S>,
 }
 
 impl<S> Urls<S>
@@ -41,7 +41,7 @@ where
                 url_type: type_name::<U>(),
                 at: Location::caller(),
             },
-            answer: routing::get(answer_get::<U>),
+            method_router: routing::get(answer_get::<U>),
         });
         self
     }
@@ -53,7 +53,7 @@ where
         for GetAt {
             path,
             added,
-            answer,
+            method_router,
         } in self.answering_get
         {
             if let Some((_, first)) = answered.iter().find(|(earlier, _)| *earlier == path) {
@@ -64,7 +64,7 @@ where
                 });
             }
             answered.push((path, added));
-            router = router.route(path.as_str(), answer);
+            router = router.route(path.as_str(), method_router);
         }
         Ok(router)
     }
@@ -85,7 +85,7 @@ async fn answer_get<U: Get>(State(state): State<U::State>, request: Request) -> 
 }
 
 /// GET at one path was added twice, so a request there has no single answer.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug)]
 pub struct AnsweredTwice {
     path: UrlPath,
     first: Added,
@@ -93,7 +93,7 @@ pub struct AnsweredTwice {
 }
 
 /// A URL type, and the line of the app that added it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy)]
 struct Added {
     url_type: &'static str,
     at: &'static Location<'static>,
