@@ -65,7 +65,7 @@ impl Get for SecondHomeUrl {
 }
 
 #[tokio::test]
-async fn get_at_a_url_answers_200_with_what_its_view_draws() {
+async fn get_at_a_url_answers_200_with_the_html_its_view_draws() {
     let clinic = Clinic { name: "Seaside" };
     let app = Urls::new()
         .get::<HomeUrl>()

@@ -37,10 +37,13 @@ impl View for HomeView {
             html lang="en" {
                 head {
                     meta charset="utf-8";
+                    meta name="viewport" content="width=device-width, initial-scale=1";
                     title { (self.0.clinic) }
                 }
                 body {
-                    h1 { (self.0.clinic) }
+                    main {
+                        h1 { (self.0.clinic) }
+                    }
                 }
             }
         }

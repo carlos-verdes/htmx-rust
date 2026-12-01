@@ -2,7 +2,7 @@ use axum::response::{self, IntoResponse, Response};
 
 use crate::View;
 
-/// What is sent back for a request.
+/// What a presenter gives for a request.
 pub struct Answer<V> {
     view: V,
 }

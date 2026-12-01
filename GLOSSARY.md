@@ -27,8 +27,8 @@ What turns the result of a use case, an error included, into an answer.
 _Avoid_: Responder, renderer
 
 **Answer**:
-What is sent back for a request: a status, a `Location` when the status needs one, and a view when there is something to show.
-_Avoid_: Response, outcome
+What a presenter gives for a request: a status, a `Location` when the status needs one, and a view when there is something to show.
+_Avoid_: Outcome, result
 
 **View**:
 What draws resources as HTML: their state and their URLs.
