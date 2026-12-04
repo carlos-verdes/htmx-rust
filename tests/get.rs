@@ -87,6 +87,14 @@ macro_rules! a_url_type_answered_as_the_home_at {
 a_url_type_answered_as_the_home_at!(SecondHomeUrl, UrlPath::ROOT);
 a_url_type_answered_as_the_home_at!(OpeningHoursUrl, UrlPath::ROOT.segment(":opening-hours"));
 a_url_type_answered_as_the_home_at!(EmptySegmentUrl, UrlPath::ROOT.segment(""));
+a_url_type_answered_as_the_home_at!(DotSegmentUrl, UrlPath::ROOT.segment("doctors").segment("."));
+a_url_type_answered_as_the_home_at!(
+    TwoDotsSegmentUrl,
+    UrlPath::ROOT
+        .segment("doctors")
+        .segment("..")
+        .segment("reports")
+);
 
 #[tokio::test]
 async fn get_at_a_url_answers_200_with_the_html_its_view_draws() {
@@ -167,17 +175,38 @@ async fn a_text_segment_that_starts_with_a_colon_is_answered_at_that_text() {
     assert_eq!(answer_at("/doctors").await, StatusCode::NOT_FOUND);
 }
 
+fn error_of_routing_only<U>() -> String
+where
+    U: Get<State = Clinic, Parameters = ()> + 'static,
+{
+    let router = UrlRoutes::new().route_get_to::<U>().router();
+    router.map(|_| ()).unwrap_err().to_string()
+}
+
 #[test]
-fn two_url_types_whose_paths_print_the_same_text_are_an_error() {
-    assert_eq!(
-        HomeUrl.display().to_string(),
-        EmptySegmentUrl.display().to_string()
+fn a_url_type_with_a_text_segment_that_is_empty_or_dots_is_an_error_that_names_it_and_its_line() {
+    let routes = UrlRoutes::<Clinic>::new();
+    let line = line!() + 1;
+    let router = routes.route_get_to::<TwoDotsSegmentUrl>().router();
+
+    let error = router.map(|_| ()).unwrap_err().to_string();
+    assert!(
+        error.starts_with(&format!(
+            "`get::TwoDotsSegmentUrl` at `/doctors/../reports` (tests/get.rs:{line}:"
+        )),
+        "{error}"
+    );
+    assert!(
+        error.ends_with("holds the text segment `..`: a segment is never empty, `.` or `..`"),
+        "{error}"
     );
 
-    let router = UrlRoutes::<Clinic>::new()
-        .route_get_to::<HomeUrl>()
-        .route_get_to::<EmptySegmentUrl>()
-        .router();
-
-    assert!(router.is_err());
+    assert!(
+        error_of_routing_only::<EmptySegmentUrl>()
+            .ends_with("holds the text segment ``: a segment is never empty, `.` or `..`")
+    );
+    assert!(
+        error_of_routing_only::<DotSegmentUrl>()
+            .ends_with("holds the text segment `.`: a segment is never empty, `.` or `..`")
+    );
 }

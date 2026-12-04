@@ -69,8 +69,8 @@ impl UrlPath {
 impl<Parameters: 'static> UrlPath<Parameters> {
     /// This path followed by a segment that is always `text`.
     ///
-    /// A `text` that is empty, `.` or `..` gives a path no link reaches: a browser removes such
-    /// a segment from a link before it asks for it (RFC 3986, section 5.2.4).
+    /// A `text` that is empty, `.` or `..` is refused when the app builds its router: a segment
+    /// is never one of them ([`UrlPathParameter`] says why).
     pub const fn segment(&'static self, text: &'static str) -> Self {
         self.followed_by(UrlPathSegment::Text(text))
     }
@@ -86,6 +86,17 @@ impl<Parameters: 'static> UrlPath<Parameters> {
             }),
             parameters: PhantomData,
         }
+    }
+}
+
+impl<Parameters> UrlPath<Parameters> {
+    pub(crate) fn text_segment_that_is_empty_or_dots(&self) -> Option<&'static str> {
+        self.segments?
+            .last_first()
+            .find_map(|segment| match segment {
+                UrlPathSegment::Text(text) if is_empty_or_dots(text) => Some(text),
+                UrlPathSegment::Text(_) | UrlPathSegment::Parameter { .. } => None,
+            })
     }
 }
 
@@ -199,9 +210,10 @@ impl Write for PercentEncodedSegment<'_, '_> {
 /// The type of a parameter of a [`UrlPath`]: it says how a parameter is read from one segment
 /// and how it is printed to one. The text is plain: the library escapes it.
 ///
-/// A parameter prints at least one character, and never `.` nor `..`: a browser removes such a
-/// segment from a link before it asks for it (RFC 3986, section 5.2.4), so no URL holds one,
-/// and a path that holds one reads as no URL.
+/// A segment is never empty, `.` or `..`, so a parameter never prints one of them, and a path
+/// that holds one reads as no URL. A browser removes `.` and `..` from a link before it asks
+/// for it (RFC 3986, section 5.2.4), and reads a link that starts with an empty segment
+/// (`//doctors`) as a link to another site.
 pub trait UrlPathParameter: Sized + 'static {
     /// The parameter written as `segment`, when `segment` is one.
     fn from_url_path_segment(segment: &str) -> Option<Self>;
@@ -228,13 +240,17 @@ an_integer_is_a_url_path_parameter!(
     u8, u16, u32, u64, u128, usize, i8, i16, i32, i64, i128, isize
 );
 
+fn is_empty_or_dots(segment: &str) -> bool {
+    matches!(segment, "" | "." | "..")
+}
+
 fn unescaped(written_segment: &str) -> Option<Cow<'_, str>> {
     percent_decode_str(written_segment).decode_utf8().ok()
 }
 
 fn parameter_in<Parameter: UrlPathParameter>(written_segment: &str) -> Option<Parameter> {
     let segment = unescaped(written_segment)?;
-    if matches!(&*segment, "" | "." | "..") {
+    if is_empty_or_dots(&segment) {
         return None;
     }
     Parameter::from_url_path_segment(&segment)
