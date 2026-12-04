@@ -15,13 +15,13 @@ use crate::{UrlPath, UrlPathParameters};
 /// impl ResourceUrl for DoctorAppointmentUrl {
 ///     type Parameters = (u64, u64);
 ///
-///     const PATH: UrlPath<(u64, u64)> = UrlPath::ROOT
+///     const PATH: UrlPath<Self::Parameters> = UrlPath::ROOT
 ///         .segment("doctors")
 ///         .parameter::<u64>()
 ///         .segment("appointments")
 ///         .parameter::<u64>();
 ///
-///     fn from_parameters((doctor, appointment): (u64, u64)) -> Self {
+///     fn from_parameters((doctor, appointment): Self::Parameters) -> Self {
 ///         Self { doctor, appointment }
 ///     }
 ///
@@ -36,7 +36,8 @@ use crate::{UrlPath, UrlPathParameters};
 /// assert_eq!(DoctorAppointmentUrl::from_path("/doctors/seven/appointments/3"), None);
 /// ```
 ///
-/// A path with a parameter that the URL type does not hold does not compile:
+/// A path whose parameters are not the ones the URL type holds, in the same order, does not
+/// compile:
 ///
 /// ```compile_fail,E0308
 /// # use htmx_rust::{ResourceUrl, UrlPath};
@@ -45,13 +46,13 @@ use crate::{UrlPath, UrlPathParameters};
 /// impl ResourceUrl for DoctorUrl {
 ///     type Parameters = (u64,);
 ///
-///     const PATH: UrlPath<(u64,)> = UrlPath::ROOT
+///     const PATH: UrlPath<Self::Parameters> = UrlPath::ROOT
 ///         .segment("doctors")
 ///         .parameter::<u64>()
 ///         .segment("appointments")
 ///         .parameter::<u64>();
 ///
-///     fn from_parameters((doctor,): (u64,)) -> Self {
+///     fn from_parameters((doctor,): Self::Parameters) -> Self {
 ///         Self { doctor }
 ///     }
 ///
@@ -61,7 +62,7 @@ use crate::{UrlPath, UrlPathParameters};
 /// }
 /// ```
 ///
-/// Neither does a parameter of a type that is not a [`UrlPathParameter`](crate::UrlPathParameter):
+/// Neither does a parameter whose type is not a [`UrlPathParameter`](crate::UrlPathParameter):
 ///
 /// ```compile_fail,E0277
 /// # use htmx_rust::UrlPath;

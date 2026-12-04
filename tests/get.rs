@@ -141,3 +141,91 @@ fn router_is_an_error_only_when_a_path_repeats_and_names_the_first_two_added() {
     assert!(error.contains("`get::HomeUrl` at `/`"), "{error}");
     assert!(!error.contains("SecondHomeUrl"), "{error}");
 }
+
+struct OpeningHoursUrl;
+
+impl ResourceUrl for OpeningHoursUrl {
+    type Parameters = ();
+
+    const PATH: UrlPath = UrlPath::ROOT.segment(":opening-hours");
+
+    fn from_parameters((): ()) -> Self {
+        Self
+    }
+
+    fn parameters(&self) {}
+}
+
+impl Get for OpeningHoursUrl {
+    type State = Clinic;
+    type Resource = Home;
+    type View = HomeView;
+
+    async fn get(request: &Parts, clinic: &Clinic) -> Home {
+        HomeUrl::get(request, clinic).await
+    }
+
+    fn present(home: Home) -> Answer<HomeView> {
+        HomeUrl::present(home)
+    }
+}
+
+#[tokio::test]
+async fn a_text_segment_that_starts_with_a_colon_is_answered_at_that_text() {
+    let app = UrlRoutes::new()
+        .route_get_to::<OpeningHoursUrl>()
+        .router()
+        .unwrap()
+        .with_state(Clinic { name: "Seaside" });
+
+    let answer_at = async |path: &str| {
+        let request = Request::get(path).body(Body::empty()).unwrap();
+        app.clone().oneshot(request).await.unwrap().status()
+    };
+
+    assert_eq!(answer_at("/:opening-hours").await, StatusCode::OK);
+    assert_eq!(answer_at("/doctors").await, StatusCode::NOT_FOUND);
+}
+
+struct EmptySegmentUrl;
+
+impl ResourceUrl for EmptySegmentUrl {
+    type Parameters = ();
+
+    const PATH: UrlPath = UrlPath::ROOT.segment("");
+
+    fn from_parameters((): ()) -> Self {
+        Self
+    }
+
+    fn parameters(&self) {}
+}
+
+impl Get for EmptySegmentUrl {
+    type State = Clinic;
+    type Resource = Home;
+    type View = HomeView;
+
+    async fn get(request: &Parts, clinic: &Clinic) -> Home {
+        HomeUrl::get(request, clinic).await
+    }
+
+    fn present(home: Home) -> Answer<HomeView> {
+        HomeUrl::present(home)
+    }
+}
+
+#[test]
+fn two_url_types_whose_paths_print_the_same_text_are_an_error() {
+    assert_eq!(
+        HomeUrl.display().to_string(),
+        EmptySegmentUrl.display().to_string()
+    );
+
+    let router = UrlRoutes::<Clinic>::new()
+        .route_get_to::<HomeUrl>()
+        .route_get_to::<EmptySegmentUrl>()
+        .router();
+
+    assert!(router.is_err());
+}

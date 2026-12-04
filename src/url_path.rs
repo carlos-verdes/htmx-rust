@@ -1,4 +1,5 @@
 use std::{
+    borrow::Cow,
     fmt::{self, Display, Write},
     marker::PhantomData,
 };
@@ -30,7 +31,7 @@ struct UrlPathSegments {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum UrlPathSegment {
     Text(&'static str),
-    Parameter,
+    Parameter { position: usize },
 }
 
 impl UrlPath {
@@ -43,6 +44,9 @@ impl UrlPath {
 
 impl<Parameters: 'static> UrlPath<Parameters> {
     /// This path followed by a segment that is always `text`.
+    ///
+    /// A `text` that is empty, `.` or `..` gives a path no link reaches: a browser removes such
+    /// a segment from a link before it asks for it (RFC 3986, section 5.2.4).
     pub const fn segment(&'static self, text: &'static str) -> Self {
         self.followed_by(UrlPathSegment::Text(text))
     }
@@ -67,7 +71,7 @@ impl<Parameters: UrlPathParameters> UrlPath<Parameters> {
         let written_segments = path.strip_prefix('/')?;
         let Some(segments) = self.segments else {
             return if written_segments.is_empty() {
-                Parameters::from_segments_last_first(std::iter::empty())
+                Parameters::from_positions_and_written_segments(std::iter::empty())
             } else {
                 None
             };
@@ -75,22 +79,22 @@ impl<Parameters: UrlPathParameters> UrlPath<Parameters> {
         let mut written_last_first = written_segments.rsplit('/');
         for segment in segments.last_first() {
             let written_segment = written_last_first.next()?;
-            if let UrlPathSegment::Text(text) = segment {
-                let written_text = percent_decode_str(written_segment).decode_utf8().ok()?;
-                if written_text != text {
-                    return None;
-                }
+            if let UrlPathSegment::Text(text) = segment
+                && unescaped(written_segment)? != text
+            {
+                return None;
             }
         }
         if written_last_first.next().is_some() {
             return None;
         }
-        Parameters::from_segments_last_first(
+        Parameters::from_positions_and_written_segments(
             segments
                 .last_first()
                 .zip(written_segments.rsplit('/'))
-                .filter_map(|(segment, written_segment)| {
-                    (segment == UrlPathSegment::Parameter).then_some(written_segment)
+                .filter_map(|(segment, written_segment)| match segment {
+                    UrlPathSegment::Parameter { position } => Some((position, written_segment)),
+                    UrlPathSegment::Text(_) => None,
                 }),
         )
     }
@@ -102,9 +106,7 @@ impl<Parameters: UrlPathParameters> UrlPath<Parameters> {
         output: &mut fmt::Formatter<'_>,
     ) -> fmt::Result {
         match &self.segments {
-            Some(segments) => segments
-                .write_and_count_parameters::<Parameters>(parameters, output)
-                .map(|_parameters_written| ()),
+            Some(segments) => segments.write::<Parameters>(parameters, output),
             None => output.write_char('/'),
         }
     }
@@ -122,25 +124,20 @@ impl UrlPathSegments {
             .map(|segments| segments.last)
     }
 
-    fn write_and_count_parameters<Parameters: UrlPathParameters>(
+    fn write<Parameters: UrlPathParameters>(
         &self,
         parameters: &Parameters::Borrowed<'_>,
         output: &mut fmt::Formatter<'_>,
-    ) -> Result<usize, fmt::Error> {
-        let parameters_before = match self.before {
-            Some(before) => before.write_and_count_parameters::<Parameters>(parameters, output)?,
-            None => 0,
-        };
+    ) -> fmt::Result {
+        if let Some(before) = self.before {
+            before.write::<Parameters>(parameters, output)?;
+        }
         output.write_char('/')?;
         let mut segment = PercentEncodedSegment(output);
         match self.last {
-            UrlPathSegment::Text(text) => {
-                segment.write_str(text)?;
-                Ok(parameters_before)
-            }
-            UrlPathSegment::Parameter => {
-                Parameters::write_parameter(parameters, parameters_before, &mut segment)?;
-                Ok(parameters_before.saturating_add(1))
+            UrlPathSegment::Text(text) => segment.write_str(text),
+            UrlPathSegment::Parameter { position } => {
+                Parameters::write_parameter_at(parameters, position, &mut segment)
             }
         }
     }
@@ -175,8 +172,12 @@ impl Write for PercentEncodedSegment<'_, '_> {
     }
 }
 
-/// A type that can be a parameter of a [`UrlPath`]: it says how it is read from one segment
+/// The type of a parameter of a [`UrlPath`]: it says how a parameter is read from one segment
 /// and how it is printed to one. The text is plain: the library escapes it.
+///
+/// A parameter prints at least one character, and never `.` nor `..`: a browser removes such a
+/// segment from a link before it asks for it (RFC 3986, section 5.2.4), so no URL holds one,
+/// and a path that holds one reads as no URL.
 pub trait UrlPathParameter: Sized + 'static {
     /// The parameter written as `segment`, when `segment` is one.
     fn from_url_path_segment(segment: &str) -> Option<Self>;
@@ -203,25 +204,32 @@ an_integer_is_a_url_path_parameter!(
     u8, u16, u32, u64, u128, usize, i8, i16, i32, i64, i128, isize
 );
 
+fn unescaped(written_segment: &str) -> Option<Cow<'_, str>> {
+    percent_decode_str(written_segment).decode_utf8().ok()
+}
+
 fn parameter_in<Parameter: UrlPathParameter>(written_segment: &str) -> Option<Parameter> {
-    let segment = percent_decode_str(written_segment).decode_utf8().ok()?;
+    let segment = unescaped(written_segment)?;
+    if matches!(&*segment, "" | "." | "..") {
+        return None;
+    }
     Parameter::from_url_path_segment(&segment)
 }
 
-/// The parameters of a [`UrlPath`], in order: a tuple of up to four [`UrlPathParameter`]s.
+/// The parameters of a [`UrlPath`], in order: a tuple of the types of up to four of them.
 pub trait UrlPathParameters: Sized + 'static {
     /// The same parameters, borrowed from a URL that holds them.
     type Borrowed<'url>;
 
-    /// The parameters written in the segments of a path, given from the last one to the first.
-    fn from_segments_last_first<'path>(
-        written_segments: impl Iterator<Item = &'path str>,
+    /// The parameters written in a path, each given with its position, counted from the first.
+    fn from_positions_and_written_segments<'path>(
+        positions_and_written_segments: impl Iterator<Item = (usize, &'path str)>,
     ) -> Option<Self>;
 
-    /// Writes the parameter at `index`, counted from the first one.
-    fn write_parameter(
+    /// Writes the parameter at `position`, counted from the first.
+    fn write_parameter_at(
         parameters: &Self::Borrowed<'_>,
-        index: usize,
+        position: usize,
         output: &mut impl Write,
     ) -> fmt::Result;
 }
@@ -229,62 +237,71 @@ pub trait UrlPathParameters: Sized + 'static {
 impl UrlPathParameters for () {
     type Borrowed<'url> = ();
 
-    fn from_segments_last_first<'path>(_: impl Iterator<Item = &'path str>) -> Option<Self> {
+    fn from_positions_and_written_segments<'path>(
+        _: impl Iterator<Item = (usize, &'path str)>,
+    ) -> Option<Self> {
         Some(())
     }
 
-    fn write_parameter((): &(), _: usize, _: &mut impl Write) -> fmt::Result {
+    fn write_parameter_at((): &(), _: usize, _: &mut impl Write) -> fmt::Result {
         Ok(())
     }
 }
 
-macro_rules! a_tuple_holds_url_path_parameters {
-    ($(($parameter:ident, $index:literal)),+; last first: $($last_first:ident),+) => {
-        impl<$($parameter: UrlPathParameter),+> UrlPathParameters for ($($parameter,)+) {
-            type Borrowed<'url> = ($(&'url $parameter,)+);
+macro_rules! a_url_path_takes_one_more_parameter {
+    ($(($before:ident, $position:literal)),*; ($last:ident, $last_position:literal)) => {
+        impl<$($before: UrlPathParameter),*> UrlPath<($($before,)*)> {
+            /// This path followed by a segment that holds one more parameter.
+            pub const fn parameter<$last: UrlPathParameter>(
+                &'static self,
+            ) -> UrlPath<($($before,)* $last,)> {
+                self.followed_by(UrlPathSegment::Parameter {
+                    position: $last_position,
+                })
+            }
+        }
+
+        impl<$($before: UrlPathParameter,)* $last: UrlPathParameter> UrlPathParameters
+            for ($($before,)* $last,)
+        {
+            type Borrowed<'url> = ($(&'url $before,)* &'url $last,);
 
             #[allow(non_snake_case)]
-            fn from_segments_last_first<'path>(
-                mut written_segments: impl Iterator<Item = &'path str>,
+            fn from_positions_and_written_segments<'path>(
+                positions_and_written_segments: impl Iterator<Item = (usize, &'path str)>,
             ) -> Option<Self> {
-                $(let $last_first = parameter_in::<$last_first>(written_segments.next()?)?;)+
-                Some(($($parameter,)+))
+                $(let mut $before = None;)*
+                let mut $last = None;
+                for (position, written_segment) in positions_and_written_segments {
+                    $(if position == $position {
+                        $before = Some(parameter_in::<$before>(written_segment)?);
+                    })*
+                    if position == $last_position {
+                        $last = Some(parameter_in::<$last>(written_segment)?);
+                    }
+                }
+                Some(($($before?,)* $last?,))
             }
 
             #[allow(non_snake_case)]
-            fn write_parameter(
-                ($($parameter,)+): &Self::Borrowed<'_>,
-                index: usize,
+            fn write_parameter_at(
+                ($($before,)* $last,): &Self::Borrowed<'_>,
+                position: usize,
                 output: &mut impl Write,
             ) -> fmt::Result {
-                $(if index == $index {
-                    return write!(output, "{}", $parameter.url_path_segment());
-                })+
+                $(if position == $position {
+                    return write!(output, "{}", $before.url_path_segment());
+                })*
+                if position == $last_position {
+                    return write!(output, "{}", $last.url_path_segment());
+                }
                 Ok(())
             }
         }
     };
 }
 
-a_tuple_holds_url_path_parameters!((A, 0); last first: A);
-a_tuple_holds_url_path_parameters!((A, 0), (B, 1); last first: B, A);
-a_tuple_holds_url_path_parameters!((A, 0), (B, 1), (C, 2); last first: C, B, A);
-a_tuple_holds_url_path_parameters!((A, 0), (B, 1), (C, 2), (D, 3); last first: D, C, B, A);
-
-macro_rules! a_url_path_takes_one_more_parameter {
-    ($($parameter:ident),*) => {
-        impl<$($parameter: UrlPathParameter),*> UrlPath<($($parameter,)*)> {
-            /// This path followed by a segment that holds a `Parameter`.
-            pub const fn parameter<Parameter: UrlPathParameter>(
-                &'static self,
-            ) -> UrlPath<($($parameter,)* Parameter,)> {
-                self.followed_by(UrlPathSegment::Parameter)
-            }
-        }
-    };
-}
-
-a_url_path_takes_one_more_parameter!();
-a_url_path_takes_one_more_parameter!(A);
-a_url_path_takes_one_more_parameter!(A, B);
-a_url_path_takes_one_more_parameter!(A, B, C);
+a_url_path_takes_one_more_parameter!(; (A, 0));
+a_url_path_takes_one_more_parameter!((A, 0); (B, 1));
+a_url_path_takes_one_more_parameter!((A, 0), (B, 1); (C, 2));
+a_url_path_takes_one_more_parameter!((A, 0), (B, 1), (C, 2); (D, 3));

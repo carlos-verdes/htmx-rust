@@ -6,7 +6,7 @@ use axum::{
     routing::{self, MethodRouter},
 };
 
-use crate::{Answer, Get, UrlPath};
+use crate::{Answer, Get};
 
 /// The routes of the URL types an app answers, from which the library builds the app's router.
 pub struct UrlRoutes<S> {
@@ -14,10 +14,10 @@ pub struct UrlRoutes<S> {
 }
 
 /// A URL type the app answers: its path, and the line of the app that added it.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 struct UrlRoute {
     url_type_name: &'static str,
-    path: UrlPath,
+    path: String,
     source_location: &'static Location<'static>,
 }
 
@@ -37,7 +37,7 @@ where
     {
         let route = UrlRoute {
             url_type_name: type_name::<U>(),
-            path: U::PATH,
+            path: U::PATH.to_string(),
             source_location: Location::caller(),
         };
         self.routes.push((route, routing::get(answer_get::<U>)));
@@ -46,17 +46,17 @@ where
 
     /// A plain axum router that answers at every route added.
     pub fn router(self) -> Result<Router<S>, OverlappingUrlRoutes> {
-        let mut router = Router::new();
+        let mut router = Router::new().without_v07_checks();
         let mut routed = Vec::<UrlRoute>::new();
         for (route, method_router) in self.routes {
             if let Some(first) = routed.iter().find(|earlier| earlier.path == route.path) {
                 return Err(OverlappingUrlRoutes {
-                    first: *first,
+                    first: first.clone(),
                     second: route,
                 });
             }
+            router = router.route(&route.path, method_router);
             routed.push(route);
-            router = router.route(&route.path.to_string(), method_router);
         }
         Ok(router)
     }

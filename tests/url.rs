@@ -65,13 +65,13 @@ struct DoctorAppointmentUrl(DoctorUrn, AppointmentUrn);
 impl ResourceUrl for DoctorAppointmentUrl {
     type Parameters = (DoctorUrn, AppointmentUrn);
 
-    const PATH: UrlPath<(DoctorUrn, AppointmentUrn)> = UrlPath::ROOT
+    const PATH: UrlPath<Self::Parameters> = UrlPath::ROOT
         .segment("doctors")
         .parameter::<DoctorUrn>()
         .segment("appointments")
         .parameter::<AppointmentUrn>();
 
-    fn from_parameters((doctor_urn, appointment_urn): (DoctorUrn, AppointmentUrn)) -> Self {
+    fn from_parameters((doctor_urn, appointment_urn): Self::Parameters) -> Self {
         Self(doctor_urn, appointment_urn)
     }
 
@@ -85,8 +85,12 @@ fn doctor_appointment_url(doctor: u64, appointment: &str) -> DoctorAppointmentUr
 }
 
 #[test]
-fn a_url_prints_its_segments_in_order_with_each_parameter_in_its_place() {
+fn the_url_of_the_root_prints_a_slash() {
     assert_eq!(HomeUrl.display().to_string(), "/");
+}
+
+#[test]
+fn a_url_prints_its_segments_in_order_with_each_parameter_in_its_place() {
     assert_eq!(DoctorsUrl.display().to_string(), "/doctors");
     assert_eq!(
         doctor_appointment_url(7, "3").display().to_string(),
@@ -105,24 +109,51 @@ fn a_path_written_as_the_url_type_says_reads_as_that_url() {
 }
 
 #[test]
-fn a_path_not_written_as_the_url_type_says_reads_as_no_url() {
-    for path in [
-        "",
-        "/",
-        "doctors/7/appointments/3",
-        "/doctors/7",
-        "/doctors/7/appointments",
-        "/doctors/7/appointments/3/notes",
-        "/doctors/7/appointments/3/",
-        "/patients/7/appointments/3",
-        "//doctors/7/appointments/3",
-    ] {
-        assert_eq!(DoctorAppointmentUrl::from_path(path), None, "{path:?}");
-    }
+fn a_path_that_does_not_start_with_a_slash_reads_as_no_url() {
     assert_eq!(HomeUrl::from_path(""), None);
-    assert_eq!(HomeUrl::from_path("/doctors"), None);
+    assert_eq!(DoctorsUrl::from_path("doctors"), None);
+    assert_eq!(
+        DoctorAppointmentUrl::from_path("doctors/7/appointments/3"),
+        None
+    );
+}
+
+#[test]
+fn a_path_with_fewer_segments_than_the_url_type_says_reads_as_no_url() {
     assert_eq!(DoctorsUrl::from_path("/"), None);
+    assert_eq!(DoctorAppointmentUrl::from_path("/"), None);
+    assert_eq!(DoctorAppointmentUrl::from_path("/doctors/7"), None);
+    assert_eq!(
+        DoctorAppointmentUrl::from_path("/doctors/7/appointments"),
+        None
+    );
+}
+
+#[test]
+fn a_path_with_more_segments_than_the_url_type_says_reads_as_no_url() {
+    assert_eq!(HomeUrl::from_path("/doctors"), None);
     assert_eq!(DoctorsUrl::from_path("/doctors/"), None);
+    assert_eq!(
+        DoctorAppointmentUrl::from_path("/doctors/7/appointments/3/notes"),
+        None
+    );
+    assert_eq!(
+        DoctorAppointmentUrl::from_path("/doctors/7/appointments/3/"),
+        None
+    );
+    assert_eq!(
+        DoctorAppointmentUrl::from_path("//doctors/7/appointments/3"),
+        None
+    );
+}
+
+#[test]
+fn a_path_with_another_text_in_a_text_segment_reads_as_no_url() {
+    assert_eq!(DoctorsUrl::from_path("/patients"), None);
+    assert_eq!(
+        DoctorAppointmentUrl::from_path("/patients/7/appointments/3"),
+        None
+    );
 }
 
 #[test]
@@ -135,6 +166,15 @@ fn a_path_with_a_parameter_that_cannot_be_read_reads_as_no_url() {
         DoctorAppointmentUrl::from_path("/doctors/7/appointments/%FF"),
         None
     );
+}
+
+#[test]
+fn a_path_with_a_parameter_no_link_can_hold_reads_as_no_url() {
+    for segment_a_browser_removes_from_a_link in ["", ".", "..", "%2E", "%2e%2E"] {
+        let path = format!("/doctors/7/appointments/{segment_a_browser_removes_from_a_link}");
+
+        assert_eq!(DoctorAppointmentUrl::from_path(&path), None, "{path}");
+    }
 }
 
 #[test]
@@ -196,9 +236,18 @@ fn another_spelling_of_a_parameter_reads_as_the_url_that_prints_the_first_one() 
     );
 }
 
+fn a_text_a_parameter_may_print() -> impl Strategy<Value = String> {
+    any::<String>().prop_filter("a parameter prints no segment a browser removes", |text| {
+        !matches!(text.as_str(), "" | "." | "..")
+    })
+}
+
 proptest! {
     #[test]
-    fn a_url_printed_and_read_back_is_the_same_url(doctor: u64, appointment: String) {
+    fn a_url_printed_and_read_back_is_the_same_url(
+        doctor: u64,
+        appointment in a_text_a_parameter_may_print(),
+    ) {
         let url = doctor_appointment_url(doctor, &appointment);
 
         let printed = url.display().to_string();
@@ -218,4 +267,63 @@ proptest! {
             printed
         );
     }
+}
+
+#[derive(Debug, PartialEq)]
+struct PrescriptionUrl {
+    clinic: u64,
+    doctor: u64,
+    appointment: u64,
+    prescription: u64,
+}
+
+impl ResourceUrl for PrescriptionUrl {
+    type Parameters = (u64, u64, u64, u64);
+
+    const PATH: UrlPath<Self::Parameters> = UrlPath::ROOT
+        .segment("clinics")
+        .parameter::<u64>()
+        .segment("doctors")
+        .parameter::<u64>()
+        .segment("appointments")
+        .parameter::<u64>()
+        .segment("prescriptions")
+        .parameter::<u64>();
+
+    fn from_parameters((clinic, doctor, appointment, prescription): Self::Parameters) -> Self {
+        Self {
+            clinic,
+            doctor,
+            appointment,
+            prescription,
+        }
+    }
+
+    fn parameters(&self) -> (&u64, &u64, &u64, &u64) {
+        (
+            &self.clinic,
+            &self.doctor,
+            &self.appointment,
+            &self.prescription,
+        )
+    }
+}
+
+#[test]
+fn each_of_four_parameters_is_printed_and_read_at_its_own_place() {
+    let url = PrescriptionUrl {
+        clinic: 1,
+        doctor: 2,
+        appointment: 3,
+        prescription: 4,
+    };
+
+    assert_eq!(
+        url.display().to_string(),
+        "/clinics/1/doctors/2/appointments/3/prescriptions/4"
+    );
+    assert_eq!(
+        PrescriptionUrl::from_path("/clinics/1/doctors/2/appointments/3/prescriptions/4"),
+        Some(url)
+    );
 }
