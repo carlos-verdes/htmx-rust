@@ -15,10 +15,34 @@ use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_decode_str, utf8_perc
 /// # use htmx_rust::UrlPath;
 /// const DOCTOR: UrlPath<(u64,)> = UrlPath::ROOT.segment("doctors").parameter::<u64>();
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct UrlPath<Parameters = ()> {
     segments: Option<UrlPathSegments>,
     parameters: PhantomData<fn() -> Parameters>,
+}
+
+impl<Parameters> Clone for UrlPath<Parameters> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<Parameters> Copy for UrlPath<Parameters> {}
+
+impl<Parameters> PartialEq for UrlPath<Parameters> {
+    fn eq(&self, other: &Self) -> bool {
+        self.segments == other.segments
+    }
+}
+
+impl<Parameters> Eq for UrlPath<Parameters> {}
+
+impl<Parameters> fmt::Debug for UrlPath<Parameters> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("UrlPath")
+            .field("segments", &self.segments)
+            .finish()
+    }
 }
 
 /// The segments of a path that has at least one: the last, and the ones before it.
@@ -217,7 +241,8 @@ fn parameter_in<Parameter: UrlPathParameter>(written_segment: &str) -> Option<Pa
 }
 
 /// The parameters of a [`UrlPath`], in order: a tuple of the types of up to four of them.
-pub trait UrlPathParameters: Sized + 'static {
+/// Only the library implements it.
+pub trait UrlPathParameters: sealed::Sealed + Sized + 'static {
     /// The same parameters, borrowed from a URL that holds them.
     type Borrowed<'url>;
 
@@ -234,6 +259,12 @@ pub trait UrlPathParameters: Sized + 'static {
     ) -> fmt::Result;
 }
 
+mod sealed {
+    pub trait Sealed {}
+}
+
+impl sealed::Sealed for () {}
+
 impl UrlPathParameters for () {
     type Borrowed<'url> = ();
 
@@ -248,8 +279,13 @@ impl UrlPathParameters for () {
     }
 }
 
-macro_rules! a_url_path_takes_one_more_parameter {
-    ($(($before:ident, $position:literal)),*; ($last:ident, $last_position:literal)) => {
+macro_rules! a_url_path_takes_up_to_these_parameters {
+    ($(($before:ident, $position:literal)),*;) => {};
+    (
+        $(($before:ident, $position:literal)),*;
+        ($last:ident, $last_position:literal)
+        $(, ($after:ident, $after_position:literal))*
+    ) => {
         impl<$($before: UrlPathParameter),*> UrlPath<($($before,)*)> {
             /// This path followed by a segment that holds one more parameter.
             pub const fn parameter<$last: UrlPathParameter>(
@@ -259,6 +295,11 @@ macro_rules! a_url_path_takes_one_more_parameter {
                     position: $last_position,
                 })
             }
+        }
+
+        impl<$($before: UrlPathParameter,)* $last: UrlPathParameter> sealed::Sealed
+            for ($($before,)* $last,)
+        {
         }
 
         impl<$($before: UrlPathParameter,)* $last: UrlPathParameter> UrlPathParameters
@@ -298,10 +339,12 @@ macro_rules! a_url_path_takes_one_more_parameter {
                 Ok(())
             }
         }
+
+        a_url_path_takes_up_to_these_parameters!(
+            $(($before, $position),)* ($last, $last_position);
+            $(($after, $after_position)),*
+        );
     };
 }
 
-a_url_path_takes_one_more_parameter!(; (A, 0));
-a_url_path_takes_one_more_parameter!((A, 0); (B, 1));
-a_url_path_takes_one_more_parameter!((A, 0), (B, 1); (C, 2));
-a_url_path_takes_one_more_parameter!((A, 0), (B, 1), (C, 2); (D, 3));
+a_url_path_takes_up_to_these_parameters!(; (A, 0), (B, 1), (C, 2), (D, 3));

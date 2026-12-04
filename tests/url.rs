@@ -242,6 +242,19 @@ fn a_text_a_parameter_may_print() -> impl Strategy<Value = String> {
     })
 }
 
+fn another_spelling_of_a_number() -> impl Strategy<Value = String> {
+    (any::<bool>(), 0usize..3, any::<u32>()).prop_map(|(plus_sign, leading_zeros, number)| {
+        let plus_sign = if plus_sign { "+" } else { "" };
+        format!("{plus_sign}{}{number}", "0".repeat(leading_zeros))
+    })
+}
+
+fn a_written_segment() -> impl Strategy<Value = String> {
+    "([a-zA-Z0-9:@.~+-]|%[0-9A-Fa-f]{2}){0,6}"
+}
+
+const SLASHES_IN_THE_PATH_OF_A_DOCTOR_APPOINTMENT: usize = 4;
+
 proptest! {
     #[test]
     fn a_url_printed_and_read_back_is_the_same_url(
@@ -256,10 +269,49 @@ proptest! {
     }
 
     #[test]
-    fn a_parameter_never_adds_a_segment_nor_a_character_a_path_cannot_hold(appointment: String) {
+    fn a_url_with_four_parameters_printed_and_read_back_is_the_same_url(
+        clinic: u64,
+        doctor: u64,
+        appointment: u64,
+        prescription: u64,
+    ) {
+        let url = PrescriptionUrl { clinic, doctor, appointment, prescription };
+
+        let printed = url.display().to_string();
+
+        prop_assert_eq!(PrescriptionUrl::from_path(&printed), Some(url));
+    }
+
+    #[test]
+    fn a_path_that_reads_as_a_url_prints_a_path_that_reads_as_the_same_url(
+        doctor in another_spelling_of_a_number(),
+        appointment in a_written_segment(),
+    ) {
+        let path = format!("/doctors/{doctor}/appointments/{appointment}");
+
+        if let Some(url) = DoctorAppointmentUrl::from_path(&path) {
+            let printed = url.display().to_string();
+
+            prop_assert_eq!(DoctorAppointmentUrl::from_path(&printed), Some(url), "{}", printed);
+        }
+    }
+
+    #[test]
+    fn a_parameter_never_adds_a_segment(appointment: String) {
         let printed = doctor_appointment_url(7, &appointment).display().to_string();
 
-        prop_assert_eq!(printed.matches('/').count(), 4);
+        prop_assert_eq!(
+            printed.matches('/').count(),
+            SLASHES_IN_THE_PATH_OF_A_DOCTOR_APPOINTMENT,
+            "{}",
+            printed
+        );
+    }
+
+    #[test]
+    fn a_parameter_prints_only_characters_a_path_can_hold(appointment: String) {
+        let printed = doctor_appointment_url(7, &appointment).display().to_string();
+
         prop_assert!(
             printed.chars().all(|character| character.is_ascii_alphanumeric()
                 || "/-._~!$&'()*+,;=:@%".contains(character)),
@@ -267,6 +319,13 @@ proptest! {
             printed
         );
     }
+}
+
+#[test]
+fn a_path_is_copied_compared_and_debugged_whatever_the_types_of_its_parameters() {
+    fn is_copied_compared_and_debugged(_: impl Copy + Eq + std::fmt::Debug) {}
+
+    is_copied_compared_and_debugged(DoctorAppointmentUrl::PATH);
 }
 
 #[derive(Debug, PartialEq)]

@@ -52,33 +52,41 @@ impl Get for HomeUrl {
     }
 }
 
-struct SecondHomeUrl;
+macro_rules! a_url_type_answered_as_the_home_at {
+    ($url_type:ident, $path:expr) => {
+        struct $url_type;
 
-impl ResourceUrl for SecondHomeUrl {
-    type Parameters = ();
+        impl ResourceUrl for $url_type {
+            type Parameters = ();
 
-    const PATH: UrlPath = UrlPath::ROOT;
+            const PATH: UrlPath = $path;
 
-    fn from_parameters((): ()) -> Self {
-        Self
-    }
+            fn from_parameters((): ()) -> Self {
+                Self
+            }
 
-    fn parameters(&self) {}
+            fn parameters(&self) {}
+        }
+
+        impl Get for $url_type {
+            type State = Clinic;
+            type Resource = Home;
+            type View = HomeView;
+
+            async fn get(request: &Parts, clinic: &Clinic) -> Home {
+                HomeUrl::get(request, clinic).await
+            }
+
+            fn present(home: Home) -> Answer<HomeView> {
+                HomeUrl::present(home)
+            }
+        }
+    };
 }
 
-impl Get for SecondHomeUrl {
-    type State = Clinic;
-    type Resource = Home;
-    type View = HomeView;
-
-    async fn get(request: &Parts, clinic: &Clinic) -> Home {
-        HomeUrl::get(request, clinic).await
-    }
-
-    fn present(home: Home) -> Answer<HomeView> {
-        HomeUrl::present(home)
-    }
-}
+a_url_type_answered_as_the_home_at!(SecondHomeUrl, UrlPath::ROOT);
+a_url_type_answered_as_the_home_at!(OpeningHoursUrl, UrlPath::ROOT.segment(":opening-hours"));
+a_url_type_answered_as_the_home_at!(EmptySegmentUrl, UrlPath::ROOT.segment(""));
 
 #[tokio::test]
 async fn get_at_a_url_answers_200_with_the_html_its_view_draws() {
@@ -142,34 +150,6 @@ fn router_is_an_error_only_when_a_path_repeats_and_names_the_first_two_added() {
     assert!(!error.contains("SecondHomeUrl"), "{error}");
 }
 
-struct OpeningHoursUrl;
-
-impl ResourceUrl for OpeningHoursUrl {
-    type Parameters = ();
-
-    const PATH: UrlPath = UrlPath::ROOT.segment(":opening-hours");
-
-    fn from_parameters((): ()) -> Self {
-        Self
-    }
-
-    fn parameters(&self) {}
-}
-
-impl Get for OpeningHoursUrl {
-    type State = Clinic;
-    type Resource = Home;
-    type View = HomeView;
-
-    async fn get(request: &Parts, clinic: &Clinic) -> Home {
-        HomeUrl::get(request, clinic).await
-    }
-
-    fn present(home: Home) -> Answer<HomeView> {
-        HomeUrl::present(home)
-    }
-}
-
 #[tokio::test]
 async fn a_text_segment_that_starts_with_a_colon_is_answered_at_that_text() {
     let app = UrlRoutes::new()
@@ -185,34 +165,6 @@ async fn a_text_segment_that_starts_with_a_colon_is_answered_at_that_text() {
 
     assert_eq!(answer_at("/:opening-hours").await, StatusCode::OK);
     assert_eq!(answer_at("/doctors").await, StatusCode::NOT_FOUND);
-}
-
-struct EmptySegmentUrl;
-
-impl ResourceUrl for EmptySegmentUrl {
-    type Parameters = ();
-
-    const PATH: UrlPath = UrlPath::ROOT.segment("");
-
-    fn from_parameters((): ()) -> Self {
-        Self
-    }
-
-    fn parameters(&self) {}
-}
-
-impl Get for EmptySegmentUrl {
-    type State = Clinic;
-    type Resource = Home;
-    type View = HomeView;
-
-    async fn get(request: &Parts, clinic: &Clinic) -> Home {
-        HomeUrl::get(request, clinic).await
-    }
-
-    fn present(home: Home) -> Answer<HomeView> {
-        HomeUrl::present(home)
-    }
 }
 
 #[test]
