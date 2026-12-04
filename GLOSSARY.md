@@ -14,6 +14,10 @@ _Avoid_: Identifier, identity
 What identifies a resource, wherever it is found.
 _Avoid_: Id, key
 
+**Parameter**:
+A segment of a path that changes from one URL to another of the same type, such as the doctor in `/doctors/7`. It has a type.
+_Avoid_: Variable, capture
+
 **Resource**:
 What a URL locates, as a use case returns it: a read model, an aggregate, an entity.
 _Avoid_: Model, data, props

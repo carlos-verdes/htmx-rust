@@ -33,7 +33,7 @@ where
     #[track_caller]
     pub fn route_get_to<U>(mut self) -> Self
     where
-        U: Get<State = S> + 'static,
+        U: Get<State = S, Parameters = ()> + 'static,
     {
         let route = UrlRoute {
             url_type_name: type_name::<U>(),
@@ -56,7 +56,7 @@ where
                 });
             }
             routed.push(route);
-            router = router.route(route.path.as_str(), method_router);
+            router = router.route(&route.path.to_string(), method_router);
         }
         Ok(router)
     }

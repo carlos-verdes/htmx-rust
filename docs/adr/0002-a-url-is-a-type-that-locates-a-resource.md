@@ -4,7 +4,9 @@ A URL says where a resource is found; it does not identify it. One appointment i
 
 Each kind of URL is a type that holds everything it needs to print itself, such as `DoctorAppointmentUrl(DoctorUrl, AppointmentUrn)`. The type describes its path once, from typed pieces, and the route, the reading of a request and the printing of a link all come from that one description. A URL that could not be printed does not compile.
 
-The type implements `ResourceUrl`, which holds only what a conversion from a value cannot give: the path, needed before any request exists. Reading a request and printing a link are conversions of a value and use the standard traits. The app names the URL types it answers and the library builds the `axum::Router` from them, so a path is written once, at its type, and URL types the router cannot hold together, such as two that overlap, are an error the app receives ([ADR 6](0006-production-code-does-not-panic.md)). What the app gets back is a normal `axum::Router<S>`: the library wraps nothing.
+The type implements `ResourceUrl`: its path, and the two conversions between a URL and the parameters of its path. The type of the path holds the types of its parameters, in order, so a path with a parameter the URL type does not hold does not compile. A parameter is a type that says how it is read from one segment and printed to one (`UrlPathParameter`): it gives and receives plain text, and the library escapes it. A feature of the library may add types that can be parameters; it never changes what a URL prints.
+
+The app names the URL types it answers and the library builds the `axum::Router` from them, so a path is written once, at its type, and URL types the router cannot hold together, such as two that overlap, are an error the app receives ([ADR 6](0006-production-code-does-not-panic.md)). What the app gets back is a normal `axum::Router<S>`: the library wraps nothing.
 
 URLs belong to resources. A resource is located: it always gives its canonical URL, the preferred one among those it is found at, and it gives its related URLs, each with a relation (`next`, `cancel`), only when its state allows them. `self` is the URL of the request, which a resource cannot know.
 
@@ -12,6 +14,8 @@ URLs belong to resources. A resource is located: it always gives its canonical U
 
 - **A view owns its URL**: a link to a resource could then be printed only by building the view that draws it, and a view that receives resources could not link to them.
 - **A path written as text, read and printed with serde**: that a parameter has no field is found when the app starts, by a panic ([ADR 6](0006-production-code-does-not-panic.md)).
+- **A parameter is any type with `Display` and `FromStr`**: a URN would print whole (`/doctors/urn:doctor:7`) where the path already says `doctors`, and the library could not say otherwise for the types of one crate, because Rust refuses a second implementation for all of them.
+- **A feature that changes what a type prints in a path**: Cargo turns a feature on for the whole build, so one crate's choice would change every link of the app.
 - **A macro that checks the path**: a macro may come later as a shorter way to write a URL type, not as what makes it correct.
 - **A standard URL type that every URL type converts into**: `url::Url` holds only absolute URLs, and a URL type knows no scheme and no host; `http::Uri` is built from text and checked while the app runs, once for every link printed.
 - **The app adds each URL type to its own router**, with `Router::route`: the path is written a second time, and axum panics when two routes overlap.

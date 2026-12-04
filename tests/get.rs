@@ -25,7 +25,15 @@ impl View for HomeView {
 struct HomeUrl;
 
 impl ResourceUrl for HomeUrl {
+    type Parameters = ();
+
     const PATH: UrlPath = UrlPath::ROOT;
+
+    fn from_parameters((): ()) -> Self {
+        Self
+    }
+
+    fn parameters(&self) {}
 }
 
 impl Get for HomeUrl {
@@ -47,7 +55,15 @@ impl Get for HomeUrl {
 struct SecondHomeUrl;
 
 impl ResourceUrl for SecondHomeUrl {
+    type Parameters = ();
+
     const PATH: UrlPath = UrlPath::ROOT;
+
+    fn from_parameters((): ()) -> Self {
+        Self
+    }
+
+    fn parameters(&self) {}
 }
 
 impl Get for SecondHomeUrl {
