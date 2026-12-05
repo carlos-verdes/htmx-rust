@@ -168,13 +168,14 @@ impl UrlPathSegments {
             before.write::<Parameters>(parameters, output)?;
         }
         output.write_char('/')?;
-        let mut segment = PercentEncodedSegment(output);
+        let mut segment = PrintedSegment::new(output);
         match self.last {
-            UrlPathSegment::Text(text) => segment.write_str(text),
+            UrlPathSegment::Text(text) => segment.write_str(text)?,
             UrlPathSegment::Parameter { position } => {
-                Parameters::write_parameter_at(parameters, position, &mut segment)
+                Parameters::write_parameter_at(parameters, position, &mut segment)?;
             }
         }
+        segment.finish()
     }
 }
 
@@ -198,22 +199,71 @@ const NOT_A_SEGMENT_CHARACTER: &AsciiSet = &NON_ALPHANUMERIC
     .remove(b':')
     .remove(b'@');
 
-/// Writes text as one segment of a path: what a segment cannot hold is percent-encoded.
-struct PercentEncodedSegment<'formatter, 'buffer>(&'formatter mut fmt::Formatter<'buffer>);
+const SEGMENT_THAT_READS_AS_NO_URL: &str = "%FF";
 
-impl Write for PercentEncodedSegment<'_, '_> {
+/// Writes text as one segment of a path. What a segment cannot hold is percent-encoded, and a
+/// text that is empty, `.` or `..` is written as [`SEGMENT_THAT_READS_AS_NO_URL`].
+struct PrintedSegment<'formatter, 'buffer> {
+    output: &'formatter mut fmt::Formatter<'buffer>,
+    text_so_far: TextOfASegmentSoFar,
+}
+
+#[derive(Clone, Copy)]
+enum TextOfASegmentSoFar {
+    /// Nothing, one dot or two: held back, because the whole text may be empty or dots.
+    AtMostTwoDots {
+        dots: usize,
+    },
+    NeitherEmptyNorDots,
+}
+
+impl<'formatter, 'buffer> PrintedSegment<'formatter, 'buffer> {
+    fn new(output: &'formatter mut fmt::Formatter<'buffer>) -> Self {
+        Self {
+            output,
+            text_so_far: TextOfASegmentSoFar::AtMostTwoDots { dots: 0 },
+        }
+    }
+
+    fn finish(self) -> fmt::Result {
+        match self.text_so_far {
+            TextOfASegmentSoFar::AtMostTwoDots { .. } => {
+                self.output.write_str(SEGMENT_THAT_READS_AS_NO_URL)
+            }
+            TextOfASegmentSoFar::NeitherEmptyNorDots => Ok(()),
+        }
+    }
+}
+
+impl Write for PrintedSegment<'_, '_> {
     fn write_str(&mut self, text: &str) -> fmt::Result {
-        utf8_percent_encode(text, NOT_A_SEGMENT_CHARACTER).fmt(self.0)
+        if let TextOfASegmentSoFar::AtMostTwoDots { dots } = self.text_so_far {
+            let text_after_its_dots = text.trim_start_matches('.');
+            let dots_of_text = text.len().saturating_sub(text_after_its_dots.len());
+            let dots = dots.saturating_add(dots_of_text);
+            if text_after_its_dots.is_empty() && dots <= 2 {
+                self.text_so_far = TextOfASegmentSoFar::AtMostTwoDots { dots };
+                return Ok(());
+            }
+            self.text_so_far = TextOfASegmentSoFar::NeitherEmptyNorDots;
+            for _ in 0..dots {
+                self.output.write_char('.')?;
+            }
+            return utf8_percent_encode(text_after_its_dots, NOT_A_SEGMENT_CHARACTER)
+                .fmt(self.output);
+        }
+        utf8_percent_encode(text, NOT_A_SEGMENT_CHARACTER).fmt(self.output)
     }
 }
 
 /// The type of a parameter of a [`UrlPath`]: it says how a parameter is read from one segment
 /// and how it is printed to one. The text is plain: the library escapes it.
 ///
-/// A segment is never empty, `.` or `..`, so a parameter never prints one of them, and a path
-/// that holds one reads as no URL. A browser removes `.` and `..` from a link before it asks
-/// for it (RFC 3986, section 5.2.4), and reads a link that starts with an empty segment
-/// (`//doctors`) as a link to another site.
+/// A segment is never empty, `.` or `..`: a browser removes `.` and `..` from a link before it
+/// asks for it (RFC 3986, section 5.2.4), and reads a link that starts with an empty segment
+/// (`//doctors`) as a link to another site. So a path that holds one of them reads as no URL,
+/// and a parameter that gives one of them is printed as `%FF`, a segment that reads as no URL:
+/// its link finds nothing, and nothing else.
 pub trait UrlPathParameter: Sized + 'static {
     /// The parameter written as `segment`, when `segment` is one.
     fn from_url_path_segment(segment: &str) -> Option<Self>;

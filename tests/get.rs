@@ -192,7 +192,7 @@ fn a_url_type_with_a_text_segment_that_is_empty_or_dots_is_an_error_that_names_i
     let error = router.map(|_| ()).unwrap_err().to_string();
     assert!(
         error.starts_with(&format!(
-            "`get::TwoDotsSegmentUrl` at `/doctors/../reports` (tests/get.rs:{line}:"
+            "`get::TwoDotsSegmentUrl` at `/doctors/%FF/reports` (tests/get.rs:{line}:"
         )),
         "{error}"
     );

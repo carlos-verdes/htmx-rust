@@ -178,6 +178,80 @@ fn a_path_with_a_parameter_no_link_can_hold_reads_as_no_url() {
 }
 
 #[test]
+fn a_parameter_that_is_empty_or_dots_prints_a_segment_that_reads_as_no_url() {
+    for appointment in ["", ".", ".."] {
+        let printed = doctor_appointment_url(7, appointment).display().to_string();
+
+        assert_eq!(printed, "/doctors/7/appointments/%FF", "{appointment:?}");
+        assert_eq!(DoctorAppointmentUrl::from_path(&printed), None);
+    }
+}
+
+#[test]
+fn a_parameter_with_dots_and_more_prints_its_dots() {
+    for appointment in ["...", ".3", "..3", "3.", "3..", "._."] {
+        assert_eq!(
+            doctor_appointment_url(7, appointment).display().to_string(),
+            format!("/doctors/7/appointments/{appointment}")
+        );
+    }
+}
+
+#[test]
+fn a_parameter_that_gives_its_dots_one_at_a_time_prints_as_one_that_gives_them_at_once() {
+    struct EachCharacterAlone<'text>(&'text str);
+
+    impl Display for EachCharacterAlone<'_> {
+        fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            self.0
+                .chars()
+                .try_for_each(|character| write!(formatter, "{character}"))
+        }
+    }
+
+    #[derive(Debug, PartialEq)]
+    struct PrescriptionName(String);
+
+    impl UrlPathParameter for PrescriptionName {
+        fn from_url_path_segment(segment: &str) -> Option<Self> {
+            Some(Self(segment.to_owned()))
+        }
+
+        fn url_path_segment(&self) -> impl Display {
+            EachCharacterAlone(&self.0)
+        }
+    }
+
+    struct PrescriptionNameUrl(PrescriptionName);
+
+    impl ResourceUrl for PrescriptionNameUrl {
+        type Parameters = (PrescriptionName,);
+
+        const PATH: UrlPath<Self::Parameters> = UrlPath::ROOT.parameter::<PrescriptionName>();
+
+        fn from_parameters((prescription_name,): Self::Parameters) -> Self {
+            Self(prescription_name)
+        }
+
+        fn parameters(&self) -> (&PrescriptionName,) {
+            (&self.0,)
+        }
+    }
+
+    let printed = |name: &str| {
+        PrescriptionNameUrl(PrescriptionName(name.to_owned()))
+            .display()
+            .to_string()
+    };
+
+    assert_eq!(printed(""), "/%FF");
+    assert_eq!(printed("."), "/%FF");
+    assert_eq!(printed(".."), "/%FF");
+    assert_eq!(printed("..."), "/...");
+    assert_eq!(printed("..3 a"), "/..3%20a");
+}
+
+#[test]
 fn a_parameter_is_escaped_when_printed_and_unescaped_when_read() {
     let url = doctor_appointment_url(7, "a/b c%é");
 
@@ -236,10 +310,13 @@ fn another_spelling_of_a_parameter_reads_as_the_url_that_prints_the_first_one() 
     );
 }
 
-fn a_text_a_parameter_may_print() -> impl Strategy<Value = String> {
-    any::<String>().prop_filter("a parameter prints no segment a browser removes", |text| {
-        !matches!(text.as_str(), "" | "." | "..")
-    })
+fn a_text_of_a_parameter() -> impl Strategy<Value = String> {
+    prop_oneof![
+        any::<String>(),
+        Just(String::new()),
+        Just(".".to_owned()),
+        Just("..".to_owned()),
+    ]
 }
 
 fn another_spelling_of_a_number() -> impl Strategy<Value = String> {
@@ -257,15 +334,19 @@ const SLASHES_IN_THE_PATH_OF_A_DOCTOR_APPOINTMENT: usize = 4;
 
 proptest! {
     #[test]
-    fn a_url_printed_and_read_back_is_the_same_url(
+    fn a_url_printed_and_read_back_is_the_same_url_or_none_when_a_parameter_is_empty_or_dots(
         doctor: u64,
-        appointment in a_text_a_parameter_may_print(),
+        appointment in a_text_of_a_parameter(),
     ) {
         let url = doctor_appointment_url(doctor, &appointment);
 
-        let printed = url.display().to_string();
+        let read_back = DoctorAppointmentUrl::from_path(&url.display().to_string());
 
-        prop_assert_eq!(DoctorAppointmentUrl::from_path(&printed), Some(url));
+        if matches!(appointment.as_str(), "" | "." | "..") {
+            prop_assert_eq!(read_back, None);
+        } else {
+            prop_assert_eq!(read_back, Some(url));
+        }
     }
 
     #[test]
@@ -297,7 +378,7 @@ proptest! {
     }
 
     #[test]
-    fn a_parameter_never_adds_a_segment(appointment: String) {
+    fn a_parameter_never_adds_a_segment(appointment in a_text_of_a_parameter()) {
         let printed = doctor_appointment_url(7, &appointment).display().to_string();
 
         prop_assert_eq!(
@@ -309,7 +390,9 @@ proptest! {
     }
 
     #[test]
-    fn a_parameter_prints_only_characters_a_path_can_hold(appointment: String) {
+    fn a_parameter_prints_only_characters_a_path_can_hold(
+        appointment in a_text_of_a_parameter(),
+    ) {
         let printed = doctor_appointment_url(7, &appointment).display().to_string();
 
         prop_assert!(
