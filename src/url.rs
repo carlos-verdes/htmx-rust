@@ -1,26 +1,101 @@
-use std::fmt;
+use std::fmt::{self, Display};
 
-/// A type whose values are the URLs of one kind, such as the URL of a clinic's home.
-pub trait ResourceUrl {
+use crate::{UrlPath, UrlPathParameters};
+
+/// A type whose values are the URLs of one kind, such as the URLs of a doctor's appointments.
+///
+/// It describes its path once, and its URLs are printed and read from that description:
+///
+/// ```
+/// use htmx_rust::{ResourceUrl, UrlPath};
+///
+/// #[derive(Debug, PartialEq)]
+/// pub struct DoctorAppointmentUrl { doctor: u64, appointment: u64 }
+///
+/// impl ResourceUrl for DoctorAppointmentUrl {
+///     type Parameters = (u64, u64);
+///
+///     const PATH: UrlPath<Self::Parameters> = UrlPath::ROOT
+///         .segment("doctors")
+///         .parameter::<u64>()
+///         .segment("appointments")
+///         .parameter::<u64>();
+///
+///     fn from_parameters((doctor, appointment): Self::Parameters) -> Self {
+///         Self { doctor, appointment }
+///     }
+///
+///     fn parameters(&self) -> (&u64, &u64) {
+///         (&self.doctor, &self.appointment)
+///     }
+/// }
+///
+/// let url = DoctorAppointmentUrl { doctor: 7, appointment: 3 };
+/// assert_eq!(url.display().to_string(), "/doctors/7/appointments/3");
+/// assert_eq!(DoctorAppointmentUrl::from_path("/doctors/7/appointments/3"), Some(url));
+/// assert_eq!(DoctorAppointmentUrl::from_path("/doctors/seven/appointments/3"), None);
+/// ```
+///
+/// A path whose parameters are not the ones the URL type holds, in the same order, does not
+/// compile:
+///
+/// ```compile_fail,E0308
+/// # use htmx_rust::{ResourceUrl, UrlPath};
+/// pub struct DoctorUrl { doctor: u64 }
+///
+/// impl ResourceUrl for DoctorUrl {
+///     type Parameters = (u64,);
+///
+///     const PATH: UrlPath<Self::Parameters> = UrlPath::ROOT
+///         .segment("doctors")
+///         .parameter::<u64>()
+///         .segment("appointments")
+///         .parameter::<u64>();
+///
+///     fn from_parameters((doctor,): Self::Parameters) -> Self {
+///         Self { doctor }
+///     }
+///
+///     fn parameters(&self) -> (&u64,) {
+///         (&self.doctor,)
+///     }
+/// }
+/// ```
+///
+/// Neither does a parameter whose type is not a [`UrlPathParameter`](crate::UrlPathParameter):
+///
+/// ```compile_fail,E0277
+/// # use htmx_rust::UrlPath;
+/// pub struct DoctorUrn(u64);
+///
+/// const DOCTOR: UrlPath<(DoctorUrn,)> = UrlPath::ROOT.segment("doctors").parameter::<DoctorUrn>();
+/// ```
+pub trait ResourceUrl: Sized {
+    /// The types of the parameters of [`Self::PATH`], in order.
+    type Parameters: UrlPathParameters;
+
     /// Where the URLs of this type are found.
-    const PATH: UrlPath;
-}
+    const PATH: UrlPath<Self::Parameters>;
 
-/// The path of a [`ResourceUrl`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct UrlPath(&'static str);
+    fn from_parameters(parameters: Self::Parameters) -> Self;
 
-impl UrlPath {
-    /// The path `/`.
-    pub const ROOT: Self = Self("/");
+    fn parameters(&self) -> <Self::Parameters as UrlPathParameters>::Borrowed<'_>;
 
-    pub(crate) fn as_str(self) -> &'static str {
-        self.0
+    /// The URL written as `path`, when `path` is written as [`Self::PATH`] says.
+    fn from_path(path: &str) -> Option<Self> {
+        Self::PATH.parameters_in(path).map(Self::from_parameters)
+    }
+
+    /// What this URL prints, in a link for example.
+    fn display(&self) -> impl Display {
+        UrlText(self)
     }
 }
 
-impl fmt::Display for UrlPath {
+struct UrlText<'url, Url>(&'url Url);
+
+impl<Url: ResourceUrl> Display for UrlText<'_, Url> {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(self.0)
+        Url::PATH.write(&self.0.parameters(), formatter)
     }
 }

@@ -4,7 +4,11 @@ A URL says where a resource is found; it does not identify it. One appointment i
 
 Each kind of URL is a type that holds everything it needs to print itself, such as `DoctorAppointmentUrl(DoctorUrl, AppointmentUrn)`. The type describes its path once, from typed pieces, and the route, the reading of a request and the printing of a link all come from that one description. A URL that could not be printed does not compile.
 
-The type implements `ResourceUrl`, which holds only what a conversion from a value cannot give: the path, needed before any request exists. Reading a request and printing a link are conversions of a value and use the standard traits. The app names the URL types it answers and the library builds the `axum::Router` from them, so a path is written once, at its type, and URL types the router cannot hold together, such as two that overlap, are an error the app receives ([ADR 6](0006-production-code-does-not-panic.md)). What the app gets back is a normal `axum::Router<S>`: the library wraps nothing.
+The type implements `ResourceUrl`: its path, and the two conversions between a URL and the parameters of its path. The type of the path holds the types of its parameters, in order, so a path whose parameters are not the ones the URL type holds, in the same order, does not compile. A path holds up to four parameters, and more when an app needs them; the number of its segments has no limit. The type of a parameter says how it is read from one segment and printed to one (`UrlPathParameter`): it gives and receives plain text, and the library escapes it. A feature of the library only adds types a parameter can have: it changes neither what a URL prints nor which paths read as one.
+
+A segment is never empty, `.` or `..`: a browser removes `.` and `..` from a link before it asks for it (RFC 3986, section 5.2.4), and reads a link that starts with an empty segment as a link to another site. A URL type whose path holds such a text is an error the app receives when it builds its router, and a path that holds one where a parameter goes reads as no URL. A parameter that gives one is printed as `%FF`, a segment that reads as no URL: printing cannot fail, and the link finds nothing where it would have found something else.
+
+The app names the URL types it answers and the library builds the `axum::Router` from them, so a path is written once, at its type, and URL types the router cannot hold together, such as two that overlap, are an error the app receives ([ADR 6](0006-production-code-does-not-panic.md)). What the app gets back is a normal `axum::Router<S>`: the library wraps nothing.
 
 URLs belong to resources. A resource is located: it always gives its canonical URL, the preferred one among those it is found at, and it gives its related URLs, each with a relation (`next`, `cancel`), only when its state allows them. `self` is the URL of the request, which a resource cannot know.
 
@@ -12,6 +16,9 @@ URLs belong to resources. A resource is located: it always gives its canonical U
 
 - **A view owns its URL**: a link to a resource could then be printed only by building the view that draws it, and a view that receives resources could not link to them.
 - **A path written as text, read and printed with serde**: that a parameter has no field is found when the app starts, by a panic ([ADR 6](0006-production-code-does-not-panic.md)).
+- **The path as text, with `Display` and `TryFrom` written by hand for each URL type**: three descriptions of one path, which can disagree.
+- **Any type with `Display` and `FromStr` as the type of a parameter**: a URN would print whole (`/doctors/urn:doctor:7`) where the path already says `doctors`, and the library could not say otherwise for the types of one crate, because Rust refuses a second implementation for all of them.
+- **A feature that changes what a parameter prints or reads**: Cargo turns a feature on for the whole build, so one crate's choice would change every link of the app, and every path it answers.
 - **A macro that checks the path**: a macro may come later as a shorter way to write a URL type, not as what makes it correct.
 - **A standard URL type that every URL type converts into**: `url::Url` holds only absolute URLs, and a URL type knows no scheme and no host; `http::Uri` is built from text and checked while the app runs, once for every link printed.
 - **The app adds each URL type to its own router**, with `Router::route`: the path is written a second time, and axum panics when two routes overlap.

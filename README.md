@@ -2,7 +2,7 @@
 
 Server-rendered Rust web apps with [htmx](https://htmx.org) and [axum](https://github.com/tokio-rs/axum), built on how the web already works: every URL locates a resource, the server answers with HTML, and links and forms are the only way to move.
 
-**Status: being built**, one small step at a time ([the plan](https://github.com/funkode-io/htmx-rust/issues/37)). Today one URL answers GET: the [demo's home](https://github.com/funkode-io/htmx-rust/blob/main/demo/src/home.rs) shows its URL type, controller, resource, presenter and view. The links of a resource, views inside views, statuses other than `200`, POST and htmx are not built yet.
+**Status: being built**, one small step at a time ([the plan](https://github.com/funkode-io/htmx-rust/issues/37)). Today one URL answers GET: the [demo's home](https://github.com/funkode-io/htmx-rust/blob/main/demo/src/home.rs) shows its URL type, controller, resource, presenter and view. A URL type describes its path from typed pieces, and its URLs are printed and read from that one description; a path with a parameter is not answered yet. The links of a resource, views inside views, statuses other than `200`, POST and htmx are not built yet.
 
 ## How a request is answered
 

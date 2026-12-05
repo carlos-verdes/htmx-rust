@@ -25,7 +25,15 @@ impl View for HomeView {
 struct HomeUrl;
 
 impl ResourceUrl for HomeUrl {
+    type Parameters = ();
+
     const PATH: UrlPath = UrlPath::ROOT;
+
+    fn from_parameters((): ()) -> Self {
+        Self
+    }
+
+    fn parameters(&self) {}
 }
 
 impl Get for HomeUrl {
@@ -44,25 +52,49 @@ impl Get for HomeUrl {
     }
 }
 
-struct SecondHomeUrl;
+macro_rules! a_url_type_answered_as_the_home_at {
+    ($url_type:ident, $path:expr) => {
+        struct $url_type;
 
-impl ResourceUrl for SecondHomeUrl {
-    const PATH: UrlPath = UrlPath::ROOT;
+        impl ResourceUrl for $url_type {
+            type Parameters = ();
+
+            const PATH: UrlPath = $path;
+
+            fn from_parameters((): ()) -> Self {
+                Self
+            }
+
+            fn parameters(&self) {}
+        }
+
+        impl Get for $url_type {
+            type State = Clinic;
+            type Resource = Home;
+            type View = HomeView;
+
+            async fn get(request: &Parts, clinic: &Clinic) -> Home {
+                HomeUrl::get(request, clinic).await
+            }
+
+            fn present(home: Home) -> Answer<HomeView> {
+                HomeUrl::present(home)
+            }
+        }
+    };
 }
 
-impl Get for SecondHomeUrl {
-    type State = Clinic;
-    type Resource = Home;
-    type View = HomeView;
-
-    async fn get(request: &Parts, clinic: &Clinic) -> Home {
-        HomeUrl::get(request, clinic).await
-    }
-
-    fn present(home: Home) -> Answer<HomeView> {
-        HomeUrl::present(home)
-    }
-}
+a_url_type_answered_as_the_home_at!(SecondHomeUrl, UrlPath::ROOT);
+a_url_type_answered_as_the_home_at!(OpeningHoursUrl, UrlPath::ROOT.segment(":opening-hours"));
+a_url_type_answered_as_the_home_at!(EmptySegmentUrl, UrlPath::ROOT.segment(""));
+a_url_type_answered_as_the_home_at!(DotSegmentUrl, UrlPath::ROOT.segment("doctors").segment("."));
+a_url_type_answered_as_the_home_at!(
+    TwoDotsSegmentUrl,
+    UrlPath::ROOT
+        .segment("doctors")
+        .segment("..")
+        .segment("reports")
+);
 
 #[tokio::test]
 async fn get_at_a_url_answers_200_with_the_html_its_view_draws() {
@@ -124,4 +156,57 @@ fn router_is_an_error_only_when_a_path_repeats_and_names_the_first_two_added() {
     let error = router.unwrap_err().to_string();
     assert!(error.contains("`get::HomeUrl` at `/`"), "{error}");
     assert!(!error.contains("SecondHomeUrl"), "{error}");
+}
+
+#[tokio::test]
+async fn a_text_segment_that_starts_with_a_colon_is_answered_at_that_text() {
+    let app = UrlRoutes::new()
+        .route_get_to::<OpeningHoursUrl>()
+        .router()
+        .unwrap()
+        .with_state(Clinic { name: "Seaside" });
+
+    let answer_at = async |path: &str| {
+        let request = Request::get(path).body(Body::empty()).unwrap();
+        app.clone().oneshot(request).await.unwrap().status()
+    };
+
+    assert_eq!(answer_at("/:opening-hours").await, StatusCode::OK);
+    assert_eq!(answer_at("/doctors").await, StatusCode::NOT_FOUND);
+}
+
+fn error_of_routing_only<U>() -> String
+where
+    U: Get<State = Clinic, Parameters = ()> + 'static,
+{
+    let router = UrlRoutes::new().route_get_to::<U>().router();
+    router.map(|_| ()).unwrap_err().to_string()
+}
+
+#[test]
+fn a_url_type_with_a_text_segment_that_is_empty_or_dots_is_an_error_that_names_it_and_its_line() {
+    let routes = UrlRoutes::<Clinic>::new();
+    let line = line!() + 1;
+    let router = routes.route_get_to::<TwoDotsSegmentUrl>().router();
+
+    let error = router.map(|_| ()).unwrap_err().to_string();
+    assert!(
+        error.starts_with(&format!(
+            "`get::TwoDotsSegmentUrl` at `/doctors/%FF/reports` (tests/get.rs:{line}:"
+        )),
+        "{error}"
+    );
+    assert!(
+        error.ends_with("holds the text segment `..`: a segment is never empty, `.` or `..`"),
+        "{error}"
+    );
+
+    assert!(
+        error_of_routing_only::<EmptySegmentUrl>()
+            .ends_with("holds the text segment ``: a segment is never empty, `.` or `..`")
+    );
+    assert!(
+        error_of_routing_only::<DotSegmentUrl>()
+            .ends_with("holds the text segment `.`: a segment is never empty, `.` or `..`")
+    );
 }

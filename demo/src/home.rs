@@ -7,7 +7,15 @@ use crate::Clinic;
 pub struct HomeUrl;
 
 impl ResourceUrl for HomeUrl {
+    type Parameters = ();
+
     const PATH: UrlPath = UrlPath::ROOT;
+
+    fn from_parameters((): ()) -> Self {
+        Self
+    }
+
+    fn parameters(&self) {}
 }
 
 impl Get for HomeUrl {
