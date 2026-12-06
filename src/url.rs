@@ -7,7 +7,7 @@ use crate::{UrlPath, UrlPathParameters, url_path::UrlPathWithoutATextSegmentThat
 /// It describes its path once, and its URLs are printed and read from that description:
 ///
 /// ```
-/// use htmx_rust::{ResourceUrl, UrlPath};
+/// use htmx_rust::{ResourceUrl, ResourceUrlAsText, UrlPath};
 ///
 /// #[derive(Debug, PartialEq)]
 /// pub struct DoctorAppointmentUrl { doctor: u64, appointment: u64 }
@@ -76,7 +76,7 @@ use crate::{UrlPath, UrlPathParameters, url_path::UrlPathWithoutATextSegmentThat
 /// `cargo check` does not:
 ///
 /// ```compile_fail,E0080
-/// # use htmx_rust::{ResourceUrl, UrlPath};
+/// # use htmx_rust::{ResourceUrl, ResourceUrlAsText, UrlPath};
 /// pub struct ReportsUrl;
 ///
 /// impl ResourceUrl for ReportsUrl {
@@ -103,8 +103,90 @@ pub trait ResourceUrl: Sized {
     fn from_parameters(parameters: Self::Parameters) -> Self;
 
     fn parameters(&self) -> <Self::Parameters as UrlPathParameters>::Borrowed<'_>;
+}
 
-    /// The URL written as `path`, when `path` is written as [`Self::PATH`] says.
+/// The URLs of a URL type as text: read from a path and printed, both as [`ResourceUrl::PATH`]
+/// says. The library implements it for every URL type, and a URL type cannot implement it
+/// another way. One that writes `display` in its [`ResourceUrl`] does not compile:
+///
+/// ```compile_fail,E0407
+/// # use std::fmt::Display;
+/// # use htmx_rust::{ResourceUrl, UrlPath};
+/// pub struct DoctorsUrl;
+///
+/// impl ResourceUrl for DoctorsUrl {
+///     type Parameters = ();
+///
+///     const PATH: UrlPath = UrlPath::ROOT.segment("doctors");
+///
+///     fn from_parameters((): ()) -> Self {
+///         Self
+///     }
+///
+///     fn parameters(&self) {}
+///
+///     fn display(&self) -> impl Display {
+///         "/doctor"
+///     }
+/// }
+/// ```
+///
+/// Neither does one that writes `from_path` there:
+///
+/// ```compile_fail,E0407
+/// # use htmx_rust::{ResourceUrl, UrlPath};
+/// # pub struct DoctorsUrl;
+/// impl ResourceUrl for DoctorsUrl {
+///     # type Parameters = ();
+///     # const PATH: UrlPath = UrlPath::ROOT.segment("doctors");
+///     # fn from_parameters((): ()) -> Self { Self }
+///     # fn parameters(&self) {}
+///     // ...
+///     fn from_path(path: &str) -> Option<Self> {
+///         (path == "/doctor").then_some(Self)
+///     }
+/// }
+/// ```
+///
+/// Nor one that writes `prints_exactly`:
+///
+/// ```compile_fail,E0407
+/// # use htmx_rust::{ResourceUrl, UrlPath};
+/// # pub struct DoctorsUrl;
+/// impl ResourceUrl for DoctorsUrl {
+///     # type Parameters = ();
+///     # const PATH: UrlPath = UrlPath::ROOT.segment("doctors");
+///     # fn from_parameters((): ()) -> Self { Self }
+///     # fn parameters(&self) {}
+///     // ...
+///     fn prints_exactly(&self, path: &str) -> bool {
+///         path == "/doctor"
+///     }
+/// }
+/// ```
+///
+/// Neither does an app that implements this trait:
+///
+/// ```compile_fail,E0119
+/// # use htmx_rust::{ResourceUrl, ResourceUrlAsText, UrlPath};
+/// pub struct DoctorsUrl;
+///
+/// impl ResourceUrl for DoctorsUrl {
+///     type Parameters = ();
+///
+///     const PATH: UrlPath = UrlPath::ROOT.segment("doctors");
+///
+///     fn from_parameters((): ()) -> Self {
+///         Self
+///     }
+///
+///     fn parameters(&self) {}
+/// }
+///
+/// impl ResourceUrlAsText for DoctorsUrl {}
+/// ```
+pub trait ResourceUrlAsText: ResourceUrl {
+    /// The URL written as `path`, when `path` is written as [`ResourceUrl::PATH`] says.
     fn from_path(path: &str) -> Option<Self> {
         UrlPathWithoutATextSegmentThatIsEmptyOrDots::of::<Self>()
             .parameters_in(path)
@@ -124,6 +206,8 @@ pub trait ResourceUrl: Sized {
             && path_not_yet_printed.0.is_empty()
     }
 }
+
+impl<Url: ResourceUrl> ResourceUrlAsText for Url {}
 
 /// What is left of a path after the text written so far, which is an error when the path does
 /// not go on with that text.

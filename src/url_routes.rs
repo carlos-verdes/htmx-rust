@@ -14,7 +14,10 @@ use axum::{
     routing::{self, MethodRouter},
 };
 
-use crate::{Get, UrlPathParameters, url_path::UrlPathWithoutATextSegmentThatIsEmptyOrDots};
+use crate::{
+    Get, ResourceUrlAsText, UrlPathParameters,
+    url_path::UrlPathWithoutATextSegmentThatIsEmptyOrDots,
+};
 
 /// The routes of the URL types an app answers, from which the library builds the app's router.
 pub struct UrlRoutes<S> {

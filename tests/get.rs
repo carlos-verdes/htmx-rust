@@ -13,7 +13,9 @@ use axum::{
     },
     response::Response,
 };
-use htmx_rust::{Answer, Get, Html, ResourceUrl, UrlPath, UrlPathParameter, UrlRoutes, View};
+use htmx_rust::{
+    Answer, Get, Html, ResourceUrl, ResourceUrlAsText, UrlPath, UrlPathParameter, UrlRoutes, View,
+};
 use proptest::prelude::*;
 use tower::ServiceExt;
 
