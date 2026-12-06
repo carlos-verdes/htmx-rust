@@ -1,6 +1,6 @@
 use std::fmt::Display;
 
-use htmx_rust::{ResourceUrl, UrlPath, UrlPathParameter};
+use htmx_rust::{ResourceUrl, ResourceUrlAsText, UrlPath, UrlPathParameter};
 use proptest::prelude::*;
 
 #[derive(Debug, Clone, PartialEq)]

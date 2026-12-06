@@ -11,7 +11,7 @@ mod view;
 pub use answer::Answer;
 pub use get::Get;
 pub use html::Html;
-pub use url::ResourceUrl;
+pub use url::{ResourceUrl, ResourceUrlAsText};
 pub use url_path::{UrlPath, UrlPathParameter, UrlPathParameters};
 pub use url_routes::{UrlRoutes, UrlRoutesAtOnePlace};
 pub use view::View;
