@@ -10,8 +10,12 @@ pub trait Get: ResourceUrl {
     type Resource;
     type View: View;
 
-    /// The controller: calls one use case, and is the only piece that waits.
-    fn get(request: &Parts, state: &Self::State) -> impl Future<Output = Self::Resource> + Send;
+    /// The controller: receives its URL, calls one use case, and is the only piece that waits.
+    fn get(
+        self,
+        request: &Parts,
+        state: &Self::State,
+    ) -> impl Future<Output = Self::Resource> + Send;
 
     /// The presenter: turns what the use case returned into an answer.
     fn present(resource: Self::Resource) -> Answer<Self::View>;

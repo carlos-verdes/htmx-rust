@@ -23,7 +23,7 @@ impl Get for HomeUrl {
     type Resource = Home;
     type View = HomeView;
 
-    async fn get(_request: &Parts, clinic: &Clinic) -> Home {
+    async fn get(self, _request: &Parts, clinic: &Clinic) -> Home {
         clinic.home().await
     }
 

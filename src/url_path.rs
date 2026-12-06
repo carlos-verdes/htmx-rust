@@ -140,8 +140,32 @@ impl<Parameters: UrlPathParameters> UrlPath<Parameters> {
         parameters: &Parameters::Borrowed<'_>,
         output: &mut fmt::Formatter<'_>,
     ) -> fmt::Result {
+        self.write_with_each_parameter_written_by(output, &|position, output| {
+            let mut segment = PrintedSegment::new(output);
+            Parameters::write_parameter_at(parameters, position, &mut segment)?;
+            segment.finish()
+        })
+    }
+}
+
+impl<Parameters> UrlPath<Parameters> {
+    /// This path as axum writes a route: each parameter is its position between braces, so
+    /// two paths with a parameter at the same place give the same route.
+    pub(crate) fn axum_route(&self) -> impl Display {
+        fmt::from_fn(|output| {
+            self.write_with_each_parameter_written_by(output, &|position, output| {
+                write!(output, "{{{position}}}")
+            })
+        })
+    }
+
+    fn write_with_each_parameter_written_by(
+        &self,
+        output: &mut fmt::Formatter<'_>,
+        write_parameter_at: &impl Fn(usize, &mut fmt::Formatter<'_>) -> fmt::Result,
+    ) -> fmt::Result {
         match &self.segments {
-            Some(segments) => segments.write::<Parameters>(parameters, output),
+            Some(segments) => segments.write(output, write_parameter_at),
             None => output.write_char('/'),
         }
     }
@@ -159,23 +183,23 @@ impl UrlPathSegments {
             .map(|segments| segments.last)
     }
 
-    fn write<Parameters: UrlPathParameters>(
+    fn write(
         &self,
-        parameters: &Parameters::Borrowed<'_>,
         output: &mut fmt::Formatter<'_>,
+        write_parameter_at: &impl Fn(usize, &mut fmt::Formatter<'_>) -> fmt::Result,
     ) -> fmt::Result {
         if let Some(before) = self.before {
-            before.write::<Parameters>(parameters, output)?;
+            before.write(output, write_parameter_at)?;
         }
         output.write_char('/')?;
-        let mut segment = PrintedSegment::new(output);
         match self.last {
-            UrlPathSegment::Text(text) => segment.write_str(text)?,
-            UrlPathSegment::Parameter { position } => {
-                Parameters::write_parameter_at(parameters, position, &mut segment)?;
+            UrlPathSegment::Text(text) => {
+                let mut segment = PrintedSegment::new(output);
+                segment.write_str(text)?;
+                segment.finish()
             }
+            UrlPathSegment::Parameter { position } => write_parameter_at(position, output),
         }
-        segment.finish()
     }
 }
 

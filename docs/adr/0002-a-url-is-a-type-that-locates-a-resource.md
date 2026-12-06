@@ -8,7 +8,11 @@ The type implements `ResourceUrl`: its path, and the two conversions between a U
 
 A segment is never empty, `.` or `..`: a browser removes `.` and `..` from a link before it asks for it (RFC 3986, section 5.2.4), and reads a link that starts with an empty segment as a link to another site. A URL type whose path holds such a text is an error the app receives when it builds its router, and a path that holds one where a parameter goes reads as no URL. A parameter that gives one is printed as `%FF`, a segment that reads as no URL: printing cannot fail, and the link finds nothing where it would have found something else.
 
-The app names the URL types it answers and the library builds the `axum::Router` from them, so a path is written once, at its type, and URL types the router cannot hold together, such as two that overlap, are an error the app receives ([ADR 6](0006-production-code-does-not-panic.md)). What the app gets back is a normal `axum::Router<S>`: the library wraps nothing.
+The app names the URL types it answers and the library builds the `axum::Router` from them, so a path is written once, at its type. What the app gets back is a normal `axum::Router<S>`: the library wraps nothing.
+
+The library decides neither precedence nor exclusivity between routes: the web framework does. `/doctors/new` beside `/doctors/{doctor}` are two routes, and axum says which one answers `/doctors/new`; an app that wants no such case gives the two different first segments. That is no reason to stay silent about what will not work: where the library knows it and can say it better than the framework, it says so itself, and as early as it can: by the compiler first, else when the app builds its router, and only then while a request is served ([ADR 6](0006-production-code-does-not-panic.md)). axum refuses two routes at one place, such as `/doctors/{doctor}` for two URL types, with a panic that names the routes, and the app receives instead an error that names the two URL types and the lines that added them.
+
+A URL has one spelling, the one its type prints. A request whose path reads as a URL and is written another way, such as `/doctors/007`, is answered `308` to the printed one by the library, before the controller; one whose path reaches a URL type and does not read as a URL of it is answered `404`. Whether a path is a URL of a type, and whether it is the spelling that URL prints, are answered by the URL type alone, with no web server.
 
 URLs belong to resources. A resource is located: it always gives its canonical URL, the preferred one among those it is found at, and it gives its related URLs, each with a relation (`next`, `cancel`), only when its state allows them. `self` is the URL of the request, which a resource cannot know.
 
@@ -21,5 +25,8 @@ URLs belong to resources. A resource is located: it always gives its canonical U
 - **A feature that changes what a parameter prints or reads**: Cargo turns a feature on for the whole build, so one crate's choice would change every link of the app, and every path it answers.
 - **A macro that checks the path**: a macro may come later as a shorter way to write a URL type, not as what makes it correct.
 - **A standard URL type that every URL type converts into**: `url::Url` holds only absolute URLs, and a URL type knows no scheme and no host; `http::Uri` is built from text and checked while the app runs, once for every link printed.
-- **The app adds each URL type to its own router**, with `Router::route`: the path is written a second time, and axum panics when two routes overlap.
+- **The app adds each URL type to its own router**, with `Router::route`: the path is written a second time, and axum panics when two routes are at one place.
+- **A rule of the library for which of two routes answers**, such as the first one added: the library should only make sure it answers the requests it is meant to answer, and a rule of its own would contradict the framework under it, or the next one it is used with.
+- **Another spelling answered as the printed one, with `200`**: one page at two addresses, and nothing tells whoever wrote the link which one is right.
+- **Another spelling answered `404`**: a link written by hand gets no hint of the right one. A switch for it may come when an app needs it.
 - **URLs that nest**: the hierarchy of a path is syntax for relative references (RFC 3986) and says nothing about resources. Which view is drawn inside which is said by a link ([ADR 8](0008-the-library-draws-views-inside-one-another.md)).

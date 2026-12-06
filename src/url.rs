@@ -1,4 +1,4 @@
-use std::fmt::{self, Display};
+use std::fmt::{self, Display, Write};
 
 use crate::{UrlPath, UrlPathParameters};
 
@@ -89,6 +89,25 @@ pub trait ResourceUrl: Sized {
     /// What this URL prints, in a link for example.
     fn display(&self) -> impl Display {
         UrlText(self)
+    }
+
+    /// Whether `path` is the text this URL prints, and not another spelling that reads as it,
+    /// such as `/doctors/007` for `/doctors/7`.
+    fn is_printed_as(&self, path: &str) -> bool {
+        let mut path_not_yet_printed = PathNotYetPrinted(path);
+        write!(path_not_yet_printed, "{}", self.display()).is_ok()
+            && path_not_yet_printed.0.is_empty()
+    }
+}
+
+/// What is left of a path after the text written so far, which is an error when the path does
+/// not go on with that text.
+struct PathNotYetPrinted<'path>(&'path str);
+
+impl Write for PathNotYetPrinted<'_> {
+    fn write_str(&mut self, printed: &str) -> fmt::Result {
+        self.0 = self.0.strip_prefix(printed).ok_or(fmt::Error)?;
+        Ok(())
     }
 }
 

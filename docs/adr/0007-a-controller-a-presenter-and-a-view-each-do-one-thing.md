@@ -1,6 +1,6 @@
 # A controller, a presenter and a view each do one thing
 
-A controller answers one method at one URL: it receives the whole request, calls one use case and is the only piece that waits. A presenter turns what the use case returned, an error included, into a status, a `Location` and a view when there is something to show; it cannot fail and writes no URL by hand. A view receives only resources and draws their state and their URLs; it is pure: it does not wait, cannot fail, and sees neither the request nor the application's state.
+A controller answers one method at one URL: it receives its URL and the whole request, calls one use case and is the only piece that waits. A presenter turns what the use case returned, an error included, into a status, a `Location` and a view when there is something to show; it cannot fail and writes no URL by hand. A view receives only resources and draws their state and their URLs; it is pure: it does not wait, cannot fail, and sees neither the request nor the application's state.
 
 The controller and the presenter of one method at a URL are the two functions of one trait, implemented on the URL type (`Get`): the library finds them by type, with nothing looked up while a request is served, and neither can be written without the other. A view is a type that holds the resources it draws: the presenter chooses it and the library draws it.
 
