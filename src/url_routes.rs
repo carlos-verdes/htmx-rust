@@ -1,25 +1,40 @@
-use std::{any::type_name, error::Error, fmt, panic::Location};
+use std::{
+    any::type_name,
+    error::Error,
+    fmt::{self, Write},
+    ops::ControlFlow,
+    panic::Location,
+};
 
 use axum::{
     Router,
     extract::{Request, State},
+    http::{StatusCode, request::Parts},
+    response::{IntoResponse, Redirect, Response},
     routing::{self, MethodRouter},
 };
 
-use crate::{Answer, Get};
+use crate::{Get, UrlPath, UrlPathParameters};
 
 /// The routes of the URL types an app answers, from which the library builds the app's router.
 pub struct UrlRoutes<S> {
-    routes: Vec<(UrlRoute, MethodRouter<S>)>,
+    routes: Vec<UrlRouteGivenToAxum<S>>,
     first_text_segment_refused: Option<TextSegmentRefused>,
 }
 
-/// A URL type the app answers: its path, and the line of the app that added it.
+/// A URL type the app answers: its path, with the type of each parameter where the parameter
+/// goes, and the line of the app that added it.
 #[derive(Debug, Clone)]
 struct UrlRoute {
     url_type_name: &'static str,
     path: String,
     source_location: &'static Location<'static>,
+}
+
+struct UrlRouteGivenToAxum<S> {
+    route: UrlRoute,
+    axum_path: String,
+    method_router: MethodRouter<S>,
 }
 
 impl<S> UrlRoutes<S>
@@ -33,15 +48,17 @@ where
         }
     }
 
-    /// GET at the path of `U` is answered by the controller and the presenter of `U`.
+    /// GET at a URL of `U` is answered by the controller and the presenter of `U`.
+    ///
+    /// Which route answers a request that two could is axum's to say, not the library's.
     #[track_caller]
     pub fn route_get_to<U>(mut self) -> Self
     where
-        U: Get<State = S, Parameters = ()> + 'static,
+        U: Get<State = S> + 'static,
     {
         let route = UrlRoute {
             url_type_name: type_name::<U>(),
-            path: U::PATH.to_string(),
+            path: path_with_the_type_of_each_parameter(&U::PATH),
             source_location: Location::caller(),
         };
         if let Some(text_segment) = U::PATH.text_segment_that_is_empty_or_dots() {
@@ -51,26 +68,41 @@ where
                     text_segment,
                 });
         }
-        self.routes.push((route, routing::get(answer_get::<U>)));
+        self.routes.push(UrlRouteGivenToAxum {
+            route,
+            axum_path: axum_path(&U::PATH),
+            method_router: routing::get(answer_get::<U>),
+        });
         self
     }
 
     /// A plain axum router that answers at every route added.
+    ///
+    /// What axum would refuse with a panic is returned as an error that names the URL types
+    /// and the lines that added them.
     pub fn router(self) -> Result<Router<S>, UrlRoutesError> {
         if let Some(text_segment_refused) = self.first_text_segment_refused {
             return Err(UrlRoutesError::TextSegmentRefused(text_segment_refused));
         }
         let mut router = Router::new().without_v07_checks();
-        let mut routed = Vec::<UrlRoute>::new();
-        for (route, method_router) in self.routes {
-            if let Some(first) = routed.iter().find(|earlier| earlier.path == route.path) {
-                return Err(UrlRoutesError::OverlappingUrlRoutes(OverlappingUrlRoutes {
+        let mut routed = Vec::<(String, UrlRoute)>::new();
+        for UrlRouteGivenToAxum {
+            route,
+            axum_path,
+            method_router,
+        } in self.routes
+        {
+            if let Some((_, first)) = routed
+                .iter()
+                .find(|(earlier_axum_path, _)| *earlier_axum_path == axum_path)
+            {
+                return Err(UrlRoutesError::UrlRoutesAtOnePlace(UrlRoutesAtOnePlace {
                     first: first.clone(),
                     second: route,
                 }));
             }
-            router = router.route(&route.path, method_router);
-            routed.push(route);
+            router = router.route(&axum_path, method_router);
+            routed.push((axum_path, route));
         }
         Ok(router)
     }
@@ -85,23 +117,77 @@ where
     }
 }
 
-async fn answer_get<U: Get>(State(state): State<U::State>, request: Request) -> Answer<U::View> {
+/// A path as axum writes one: each parameter is its position between braces, so two paths that
+/// are the same but for the types of their parameters are written the same.
+fn axum_path<Parameters>(path: &UrlPath<Parameters>) -> String {
+    fmt::from_fn(|output| {
+        path.write_with_each_parameter_written_by(output, &|position, output| {
+            write!(output, "{{{position}}}")
+        })
+    })
+    .to_string()
+}
+
+/// A path as an error shows it: the name of the type of each parameter between braces.
+fn path_with_the_type_of_each_parameter<Parameters: UrlPathParameters>(
+    path: &UrlPath<Parameters>,
+) -> String {
+    fmt::from_fn(|output| {
+        path.write_with_each_parameter_written_by(output, &|position, output| {
+            output.write_char('{')?;
+            Parameters::write_type_name_of_parameter_at(position, output)?;
+            output.write_char('}')
+        })
+    })
+    .to_string()
+}
+
+/// Answers GET at a path axum routed to `U` with what the controller and the presenter of `U`
+/// give, unless the library answers before them.
+async fn answer_get<U: Get>(State(state): State<U::State>, request: Request) -> Response {
     let (request, _body) = request.into_parts();
-    U::present(U::get(&request, &state).await)
+    let url = match url_or_answer_before_the_controller::<U>(&request) {
+        ControlFlow::Continue(url) => url,
+        ControlFlow::Break(answer_before_the_controller) => return answer_before_the_controller,
+    };
+    U::present(url.get(&request, &state).await).into_response()
+}
+
+/// The URL of `U` the request asks for, when its path is the text that URL prints. Otherwise
+/// the library answers: `404` when the path does not read as a URL of `U`, and `308` to the
+/// text the URL prints when the path is another spelling of it, or `500` when a parameter of
+/// the URL fails to print.
+fn url_or_answer_before_the_controller<U: Get>(request: &Parts) -> ControlFlow<Response, U> {
+    let path = request.uri.path();
+    let Some(url) = U::from_path(path) else {
+        return ControlFlow::Break(StatusCode::NOT_FOUND.into_response());
+    };
+    if url.prints_exactly(path) {
+        return ControlFlow::Continue(url);
+    }
+    let mut printed_url = String::new();
+    let printed = match request.uri.query() {
+        Some(query) => write!(printed_url, "{}?{query}", url.display()),
+        None => write!(printed_url, "{}", url.display()),
+    };
+    ControlFlow::Break(match printed {
+        Ok(()) => Redirect::permanent(&printed_url).into_response(),
+        Err(fmt::Error) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    })
 }
 
 /// Why the routes an app added cannot be one router.
 #[derive(Debug)]
 pub enum UrlRoutesError {
-    OverlappingUrlRoutes(OverlappingUrlRoutes),
+    UrlRoutesAtOnePlace(UrlRoutesAtOnePlace),
     TextSegmentRefused(TextSegmentRefused),
 }
 
 impl fmt::Display for UrlRoutesError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::OverlappingUrlRoutes(overlapping_url_routes) => {
-                overlapping_url_routes.fmt(formatter)
+            Self::UrlRoutesAtOnePlace(url_routes_at_one_place) => {
+                url_routes_at_one_place.fmt(formatter)
             }
             Self::TextSegmentRefused(text_segment_refused) => text_segment_refused.fmt(formatter),
         }
@@ -130,18 +216,19 @@ impl fmt::Display for TextSegmentRefused {
 
 impl Error for TextSegmentRefused {}
 
-/// Two routes answer GET at one path, so a request there has no single answer.
+/// Two routes answer GET at one place, which axum refuses: their paths are the same but for
+/// the types of their parameters.
 #[derive(Debug)]
-pub struct OverlappingUrlRoutes {
+pub struct UrlRoutesAtOnePlace {
     first: UrlRoute,
     second: UrlRoute,
 }
 
-impl fmt::Display for OverlappingUrlRoutes {
+impl fmt::Display for UrlRoutesAtOnePlace {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
             formatter,
-            "two URL routes answer GET at paths that overlap: {} and {}",
+            "two URL types answer GET at one place, which axum refuses: {} and {}",
             self.first, self.second
         )
     }
@@ -157,4 +244,4 @@ impl fmt::Display for UrlRoute {
     }
 }
 
-impl Error for OverlappingUrlRoutes {}
+impl Error for UrlRoutesAtOnePlace {}

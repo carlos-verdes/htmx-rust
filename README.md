@@ -2,13 +2,15 @@
 
 Server-rendered Rust web apps with [htmx](https://htmx.org) and [axum](https://github.com/tokio-rs/axum), built on how the web already works: every URL locates a resource, the server answers with HTML, and links and forms are the only way to move.
 
-**Status: being built**, one small step at a time ([the plan](https://github.com/funkode-io/htmx-rust/issues/37)). Today one URL answers GET: the [demo's home](https://github.com/funkode-io/htmx-rust/blob/main/demo/src/home.rs) shows its URL type, controller, resource, presenter and view. A URL type describes its path from typed pieces, and its URLs are printed and read from that one description; a path with a parameter is not answered yet. The links of a resource, views inside views, statuses other than `200`, POST and htmx are not built yet.
+**Status: being built**, one small step at a time ([the plan](https://github.com/funkode-io/htmx-rust/issues/37)). Today one URL answers GET: the [demo's home](https://github.com/funkode-io/htmx-rust/blob/main/demo/src/home.rs) shows its URL type, controller, resource, presenter and view. A URL type describes its path from typed pieces, and its URLs are printed and read from that one description. A path with parameters is answered: the controller receives its URL, another spelling of a URL (`/doctors/007`) answers `308` to the one the library prints, and a path that does not read as a URL answers `404`. The links of a resource, views inside views, a presenter that answers anything but `200`, POST and htmx are not built yet.
 
 ## How a request is answered
 
 A request is a URL and a method. Each kind of URL is a type that says its path, and the app names the URL types it answers: the library builds a plain `axum::Router` from them.
 
-1. A **controller** answers that method at that URL. It receives the request and calls one use case of the app. It and the presenter are the two functions of one trait implemented on the URL type, such as `Get`.
+The library decides neither precedence nor exclusivity between routes: axum does. `/doctors/new` beside `/doctors/{doctor}` are two routes, and axum says which one answers `/doctors/new`. What axum refuses, two routes at one place such as `/doctors/{doctor}` for two URL types, the app receives as an error that names both types and the lines that added them, when it builds its router.
+
+1. A **controller** answers that method at that URL. It receives its URL and the request, and calls one use case of the app. It and the presenter are the two functions of one trait implemented on the URL type, such as `Get`.
 2. The use case returns a **resource**: a read model, an aggregate, an entity. A resource says where it is found and what can be reached from it: its canonical URL, and its related URLs, each with a relation such as `next` or `cancel`.
 3. A **presenter** turns the result, an error included, into a status, a `Location` and a view when there is something to show.
 4. A **view** is a type that holds the resources the presenter gives it, and draws them: their state and their URLs. It is pure: it does not wait and cannot fail.

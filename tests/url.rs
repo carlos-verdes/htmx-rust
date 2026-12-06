@@ -405,6 +405,48 @@ proptest! {
 }
 
 #[test]
+fn a_url_prints_exactly_its_own_text_and_no_other_spelling_that_reads_as_it() {
+    let url = doctor_appointment_url(7, "a/b");
+
+    assert!(url.prints_exactly("/doctors/7/appointments/a%2Fb"));
+    assert!(HomeUrl.prints_exactly("/"));
+
+    for another_spelling in [
+        "/doctors/007/appointments/a%2Fb",
+        "/doctors/7/appointments/a%2fb",
+        "/doctors/7/appointments/%61%2Fb",
+        "/%64octors/7/appointments/a%2Fb",
+    ] {
+        assert_eq!(
+            DoctorAppointmentUrl::from_path(another_spelling).as_ref(),
+            Some(&url),
+            "{another_spelling}"
+        );
+        assert!(!url.prints_exactly(another_spelling), "{another_spelling}");
+    }
+}
+
+proptest! {
+    #[test]
+    fn a_url_prints_exactly_a_text_only_when_that_text_equals_what_it_displays(
+        doctor in any::<u64>(),
+        appointment in a_text_of_a_parameter(),
+        any_text in ".*",
+        characters_kept in 0_usize..40,
+        text_added in ".{0,3}",
+    ) {
+        let url = doctor_appointment_url(doctor, &appointment);
+        let printed = url.display().to_string();
+        let printed_cut_short = printed.chars().take(characters_kept).collect::<String>();
+        let printed_and_more = format!("{printed}{text_added}");
+
+        for text in [&printed, &printed_cut_short, &printed_and_more, &any_text] {
+            prop_assert_eq!(url.prints_exactly(text), *text == printed, "{}", text);
+        }
+    }
+}
+
+#[test]
 fn a_path_is_copied_compared_and_debugged_whatever_the_types_of_its_parameters() {
     fn is_copied_compared_and_debugged(_: impl Copy + Eq + std::fmt::Debug) {}
 

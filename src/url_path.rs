@@ -1,4 +1,5 @@
 use std::{
+    any::type_name,
     borrow::Cow,
     fmt::{self, Display, Write},
     marker::PhantomData,
@@ -140,8 +141,24 @@ impl<Parameters: UrlPathParameters> UrlPath<Parameters> {
         parameters: &Parameters::Borrowed<'_>,
         output: &mut fmt::Formatter<'_>,
     ) -> fmt::Result {
+        self.write_with_each_parameter_written_by(output, &|position, output| {
+            let mut segment = PrintedSegment::new(output);
+            Parameters::write_parameter_at(parameters, position, &mut segment)?;
+            segment.finish()
+        })
+    }
+}
+
+impl<Parameters> UrlPath<Parameters> {
+    /// Writes this path with what `write_parameter_at` writes where the parameter at each
+    /// position goes, counted from the first.
+    pub(crate) fn write_with_each_parameter_written_by(
+        &self,
+        output: &mut fmt::Formatter<'_>,
+        write_parameter_at: &impl Fn(usize, &mut fmt::Formatter<'_>) -> fmt::Result,
+    ) -> fmt::Result {
         match &self.segments {
-            Some(segments) => segments.write::<Parameters>(parameters, output),
+            Some(segments) => segments.write(output, write_parameter_at),
             None => output.write_char('/'),
         }
     }
@@ -159,23 +176,23 @@ impl UrlPathSegments {
             .map(|segments| segments.last)
     }
 
-    fn write<Parameters: UrlPathParameters>(
+    fn write(
         &self,
-        parameters: &Parameters::Borrowed<'_>,
         output: &mut fmt::Formatter<'_>,
+        write_parameter_at: &impl Fn(usize, &mut fmt::Formatter<'_>) -> fmt::Result,
     ) -> fmt::Result {
         if let Some(before) = self.before {
-            before.write::<Parameters>(parameters, output)?;
+            before.write(output, write_parameter_at)?;
         }
         output.write_char('/')?;
-        let mut segment = PrintedSegment::new(output);
         match self.last {
-            UrlPathSegment::Text(text) => segment.write_str(text)?,
-            UrlPathSegment::Parameter { position } => {
-                Parameters::write_parameter_at(parameters, position, &mut segment)?;
+            UrlPathSegment::Text(text) => {
+                let mut segment = PrintedSegment::new(output);
+                segment.write_str(text)?;
+                segment.finish()
             }
+            UrlPathSegment::Parameter { position } => write_parameter_at(position, output),
         }
-        segment.finish()
     }
 }
 
@@ -323,6 +340,9 @@ pub trait UrlPathParameters: sealed::Sealed + Sized + 'static {
         position: usize,
         output: &mut impl Write,
     ) -> fmt::Result;
+
+    /// Writes the name of the type of the parameter at `position`, counted from the first.
+    fn write_type_name_of_parameter_at(position: usize, output: &mut impl Write) -> fmt::Result;
 }
 
 mod sealed {
@@ -341,6 +361,10 @@ impl UrlPathParameters for () {
     }
 
     fn write_parameter_at((): &(), _: usize, _: &mut impl Write) -> fmt::Result {
+        Ok(())
+    }
+
+    fn write_type_name_of_parameter_at(_: usize, _: &mut impl Write) -> fmt::Result {
         Ok(())
     }
 }
@@ -401,6 +425,19 @@ macro_rules! a_url_path_takes_up_to_these_parameters {
                 })*
                 if position == $last_position {
                     return write!(output, "{}", $last.url_path_segment());
+                }
+                Ok(())
+            }
+
+            fn write_type_name_of_parameter_at(
+                position: usize,
+                output: &mut impl Write,
+            ) -> fmt::Result {
+                $(if position == $position {
+                    return output.write_str(type_name::<$before>());
+                })*
+                if position == $last_position {
+                    return output.write_str(type_name::<$last>());
                 }
                 Ok(())
             }
