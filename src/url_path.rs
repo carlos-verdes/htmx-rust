@@ -70,8 +70,8 @@ impl UrlPath {
 impl<Parameters: 'static> UrlPath<Parameters> {
     /// This path followed by a segment that is always `text`.
     ///
-    /// A route whose path holds a `text` that is empty, `.` or `..` does not compile: a segment
-    /// is never one of them ([`UrlPathParameter`] says why).
+    /// A URL type whose path holds a `text` that is empty, `.` or `..` does not compile: a
+    /// segment is never one of them ([`UrlPathParameter`] says why).
     pub const fn segment(&'static self, text: &'static str) -> Self {
         self.followed_by(UrlPathSegment::Text(text))
     }
@@ -165,12 +165,6 @@ impl<Parameters> UrlPath<Parameters> {
             Some(segments) => segments.write(output, write_parameter_at),
             None => output.write_char('/'),
         }
-    }
-}
-
-impl Display for UrlPath {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        self.write(&(), formatter)
     }
 }
 

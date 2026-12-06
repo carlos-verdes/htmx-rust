@@ -70,6 +70,29 @@ use crate::{UrlPath, UrlPathParameters};
 ///
 /// const DOCTOR: UrlPath<(DoctorUrn,)> = UrlPath::ROOT.segment("doctors").parameter::<DoctorUrn>();
 /// ```
+///
+/// Neither does a URL type whose path holds a text segment that is empty, `.` or `..`, once a
+/// URL of it is printed, read or routed. `cargo build`, `cargo test` and `cargo run` say so;
+/// `cargo check` does not:
+///
+/// ```compile_fail,E0080
+/// # use htmx_rust::{ResourceUrl, UrlPath};
+/// pub struct ReportsUrl;
+///
+/// impl ResourceUrl for ReportsUrl {
+///     type Parameters = ();
+///
+///     const PATH: UrlPath = UrlPath::ROOT.segment("doctors").segment("..").segment("reports");
+///
+///     fn from_parameters((): ()) -> Self {
+///         Self
+///     }
+///
+///     fn parameters(&self) {}
+/// }
+///
+/// let link_to_the_reports = ReportsUrl.display().to_string();
+/// ```
 pub trait ResourceUrl: Sized {
     /// The types of the parameters of [`Self::PATH`], in order.
     type Parameters: UrlPathParameters;
@@ -83,7 +106,9 @@ pub trait ResourceUrl: Sized {
 
     /// The URL written as `path`, when `path` is written as [`Self::PATH`] says.
     fn from_path(path: &str) -> Option<Self> {
-        Self::PATH.parameters_in(path).map(Self::from_parameters)
+        path_without_a_text_segment_that_is_empty_or_dots::<Self>()
+            .parameters_in(path)
+            .map(Self::from_parameters)
     }
 
     /// What this URL prints, in a link for example.
@@ -111,10 +136,25 @@ impl Write for PathNotYetPrinted<'_> {
     }
 }
 
+/// The path of `Url`, which the compiler refuses when it holds a text segment that is empty,
+/// `.` or `..`: the library reads the path of a URL type nowhere else.
+pub(crate) fn path_without_a_text_segment_that_is_empty_or_dots<Url: ResourceUrl>()
+-> UrlPath<Url::Parameters> {
+    const {
+        if Url::PATH.holds_a_text_segment_that_is_empty_or_dots() {
+            panic!(
+                "the path of this URL type holds a text segment that is empty, `.` or `..`, which a segment never is"
+            );
+        }
+    }
+    Url::PATH
+}
+
 struct UrlText<'url, Url>(&'url Url);
 
 impl<Url: ResourceUrl> Display for UrlText<'_, Url> {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        Url::PATH.write(&self.0.parameters(), formatter)
+        path_without_a_text_segment_that_is_empty_or_dots::<Url>()
+            .write(&self.0.parameters(), formatter)
     }
 }

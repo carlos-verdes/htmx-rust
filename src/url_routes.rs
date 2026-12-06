@@ -14,7 +14,9 @@ use axum::{
     routing::{self, MethodRouter},
 };
 
-use crate::{Get, UrlPath, UrlPathParameters};
+use crate::{
+    Get, UrlPath, UrlPathParameters, url::path_without_a_text_segment_that_is_empty_or_dots,
+};
 
 /// The routes of the URL types an app answers, from which the library builds the app's router.
 pub struct UrlRoutes<S> {
@@ -47,102 +49,19 @@ where
     /// GET at a URL of `U` is answered by the controller and the presenter of `U`.
     ///
     /// Which route answers a request that two could is axum's to say, not the library's.
-    ///
-    /// ```
-    /// # use axum::http::request::Parts;
-    /// # use htmx_rust::{Answer, Get, Html, ResourceUrl, UrlPath, UrlRoutes, View};
-    /// # struct ReportsView;
-    /// # impl View for ReportsView {
-    /// #     fn draw(&self) -> Html {
-    /// #         Html::trusted("<h1>Reports</h1>")
-    /// #     }
-    /// # }
-    /// struct ReportsUrl;
-    ///
-    /// impl ResourceUrl for ReportsUrl {
-    ///     type Parameters = ();
-    ///
-    ///     const PATH: UrlPath = UrlPath::ROOT.segment("doctors").segment("reports");
-    /// #
-    /// #     fn from_parameters((): ()) -> Self {
-    /// #         Self
-    /// #     }
-    /// #
-    /// #     fn parameters(&self) {}
-    /// }
-    /// # impl Get for ReportsUrl {
-    /// #     type State = ();
-    /// #     type Resource = ();
-    /// #     type View = ReportsView;
-    /// #
-    /// #     async fn get(self, _request: &Parts, _state: &()) {}
-    /// #
-    /// #     fn present((): ()) -> Answer<ReportsView> {
-    /// #         Answer::ok(ReportsView)
-    /// #     }
-    /// # }
-    ///
-    /// let routes = UrlRoutes::new().route_get_to::<ReportsUrl>();
-    /// ```
-    ///
-    /// A `U` whose path holds a text segment that is empty, `.` or `..` does not compile.
-    /// `cargo build`, `cargo test` and `cargo run` say so; `cargo check` does not:
-    ///
-    /// ```compile_fail,E0080
-    /// # use axum::http::request::Parts;
-    /// # use htmx_rust::{Answer, Get, Html, ResourceUrl, UrlPath, UrlRoutes, View};
-    /// # struct ReportsView;
-    /// # impl View for ReportsView {
-    /// #     fn draw(&self) -> Html {
-    /// #         Html::trusted("<h1>Reports</h1>")
-    /// #     }
-    /// # }
-    /// struct ReportsUrl;
-    ///
-    /// impl ResourceUrl for ReportsUrl {
-    ///     type Parameters = ();
-    ///
-    ///     const PATH: UrlPath = UrlPath::ROOT.segment("doctors").segment("..");
-    /// #
-    /// #     fn from_parameters((): ()) -> Self {
-    /// #         Self
-    /// #     }
-    /// #
-    /// #     fn parameters(&self) {}
-    /// }
-    /// # impl Get for ReportsUrl {
-    /// #     type State = ();
-    /// #     type Resource = ();
-    /// #     type View = ReportsView;
-    /// #
-    /// #     async fn get(self, _request: &Parts, _state: &()) {}
-    /// #
-    /// #     fn present((): ()) -> Answer<ReportsView> {
-    /// #         Answer::ok(ReportsView)
-    /// #     }
-    /// # }
-    ///
-    /// let routes = UrlRoutes::new().route_get_to::<ReportsUrl>();
-    /// ```
     #[track_caller]
     pub fn route_get_to<U>(mut self) -> Self
     where
         U: Get<State = S> + 'static,
     {
-        const {
-            if U::PATH.holds_a_text_segment_that_is_empty_or_dots() {
-                panic!(
-                    "the path of this URL type holds a text segment that is empty, `.` or `..`, which a segment never is"
-                );
-            }
-        }
+        let path = path_without_a_text_segment_that_is_empty_or_dots::<U>();
         self.routes.push(UrlRouteGivenToAxum {
             route: UrlRoute {
                 url_type_name: type_name::<U>(),
-                path: path_with_the_type_of_each_parameter(&U::PATH),
+                path: path_with_the_type_of_each_parameter(&path),
                 source_location: Location::caller(),
             },
-            axum_path: axum_path(&U::PATH),
+            axum_path: axum_path(&path),
             method_router: routing::get(answer_get::<U>),
         });
         self
