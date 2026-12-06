@@ -19,7 +19,6 @@ use crate::{Get, UrlPath, UrlPathParameters};
 /// The routes of the URL types an app answers, from which the library builds the app's router.
 pub struct UrlRoutes<S> {
     routes: Vec<UrlRouteGivenToAxum<S>>,
-    first_text_segment_refused: Option<TextSegmentRefused>,
 }
 
 /// A URL type the app answers: its path, with the type of each parameter where the parameter
@@ -42,34 +41,106 @@ where
     S: Clone + Send + Sync + 'static,
 {
     pub fn new() -> Self {
-        Self {
-            routes: Vec::new(),
-            first_text_segment_refused: None,
-        }
+        Self { routes: Vec::new() }
     }
 
     /// GET at a URL of `U` is answered by the controller and the presenter of `U`.
     ///
     /// Which route answers a request that two could is axum's to say, not the library's.
+    ///
+    /// ```
+    /// # use axum::http::request::Parts;
+    /// # use htmx_rust::{Answer, Get, Html, ResourceUrl, UrlPath, UrlRoutes, View};
+    /// # struct ReportsView;
+    /// # impl View for ReportsView {
+    /// #     fn draw(&self) -> Html {
+    /// #         Html::trusted("<h1>Reports</h1>")
+    /// #     }
+    /// # }
+    /// struct ReportsUrl;
+    ///
+    /// impl ResourceUrl for ReportsUrl {
+    ///     type Parameters = ();
+    ///
+    ///     const PATH: UrlPath = UrlPath::ROOT.segment("doctors").segment("reports");
+    /// #
+    /// #     fn from_parameters((): ()) -> Self {
+    /// #         Self
+    /// #     }
+    /// #
+    /// #     fn parameters(&self) {}
+    /// }
+    /// # impl Get for ReportsUrl {
+    /// #     type State = ();
+    /// #     type Resource = ();
+    /// #     type View = ReportsView;
+    /// #
+    /// #     async fn get(self, _request: &Parts, _state: &()) {}
+    /// #
+    /// #     fn present((): ()) -> Answer<ReportsView> {
+    /// #         Answer::ok(ReportsView)
+    /// #     }
+    /// # }
+    ///
+    /// let routes = UrlRoutes::new().route_get_to::<ReportsUrl>();
+    /// ```
+    ///
+    /// A `U` whose path holds a text segment that is empty, `.` or `..` does not compile:
+    ///
+    /// ```compile_fail,E0080
+    /// # use axum::http::request::Parts;
+    /// # use htmx_rust::{Answer, Get, Html, ResourceUrl, UrlPath, UrlRoutes, View};
+    /// # struct ReportsView;
+    /// # impl View for ReportsView {
+    /// #     fn draw(&self) -> Html {
+    /// #         Html::trusted("<h1>Reports</h1>")
+    /// #     }
+    /// # }
+    /// struct ReportsUrl;
+    ///
+    /// impl ResourceUrl for ReportsUrl {
+    ///     type Parameters = ();
+    ///
+    ///     const PATH: UrlPath = UrlPath::ROOT.segment("doctors").segment("..");
+    /// #
+    /// #     fn from_parameters((): ()) -> Self {
+    /// #         Self
+    /// #     }
+    /// #
+    /// #     fn parameters(&self) {}
+    /// }
+    /// # impl Get for ReportsUrl {
+    /// #     type State = ();
+    /// #     type Resource = ();
+    /// #     type View = ReportsView;
+    /// #
+    /// #     async fn get(self, _request: &Parts, _state: &()) {}
+    /// #
+    /// #     fn present((): ()) -> Answer<ReportsView> {
+    /// #         Answer::ok(ReportsView)
+    /// #     }
+    /// # }
+    ///
+    /// let routes = UrlRoutes::new().route_get_to::<ReportsUrl>();
+    /// ```
     #[track_caller]
     pub fn route_get_to<U>(mut self) -> Self
     where
         U: Get<State = S> + 'static,
     {
-        let route = UrlRoute {
-            url_type_name: type_name::<U>(),
-            path: path_with_the_type_of_each_parameter(&U::PATH),
-            source_location: Location::caller(),
-        };
-        if let Some(text_segment) = U::PATH.text_segment_that_is_empty_or_dots() {
-            self.first_text_segment_refused
-                .get_or_insert_with(|| TextSegmentRefused {
-                    route: route.clone(),
-                    text_segment,
-                });
+        const {
+            if U::PATH.holds_a_text_segment_that_is_empty_or_dots() {
+                panic!(
+                    "the path of this URL type holds a text segment that is empty, `.` or `..`, which a segment never is"
+                );
+            }
         }
         self.routes.push(UrlRouteGivenToAxum {
-            route,
+            route: UrlRoute {
+                url_type_name: type_name::<U>(),
+                path: path_with_the_type_of_each_parameter(&U::PATH),
+                source_location: Location::caller(),
+            },
             axum_path: axum_path(&U::PATH),
             method_router: routing::get(answer_get::<U>),
         });
@@ -80,10 +151,7 @@ where
     ///
     /// What axum would refuse with a panic is returned as an error that names the URL types
     /// and the lines that added them.
-    pub fn router(self) -> Result<Router<S>, UrlRoutesError> {
-        if let Some(text_segment_refused) = self.first_text_segment_refused {
-            return Err(UrlRoutesError::TextSegmentRefused(text_segment_refused));
-        }
+    pub fn router(self) -> Result<Router<S>, UrlRoutesAtOnePlace> {
         let mut router = Router::new().without_v07_checks();
         let mut routed = Vec::<(String, UrlRoute)>::new();
         for UrlRouteGivenToAxum {
@@ -96,10 +164,10 @@ where
                 .iter()
                 .find(|(earlier_axum_path, _)| *earlier_axum_path == axum_path)
             {
-                return Err(UrlRoutesError::UrlRoutesAtOnePlace(UrlRoutesAtOnePlace {
+                return Err(UrlRoutesAtOnePlace {
                     first: first.clone(),
                     second: route,
-                }));
+                });
             }
             router = router.route(&axum_path, method_router);
             routed.push((axum_path, route));
@@ -175,46 +243,6 @@ fn url_or_answer_before_the_controller<U: Get>(request: &Parts) -> ControlFlow<R
         Err(fmt::Error) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     })
 }
-
-/// Why the routes an app added cannot be one router.
-#[derive(Debug)]
-pub enum UrlRoutesError {
-    UrlRoutesAtOnePlace(UrlRoutesAtOnePlace),
-    TextSegmentRefused(TextSegmentRefused),
-}
-
-impl fmt::Display for UrlRoutesError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::UrlRoutesAtOnePlace(url_routes_at_one_place) => {
-                url_routes_at_one_place.fmt(formatter)
-            }
-            Self::TextSegmentRefused(text_segment_refused) => text_segment_refused.fmt(formatter),
-        }
-    }
-}
-
-impl Error for UrlRoutesError {}
-
-/// The path of a route holds a text segment that is empty, `.` or `..`, which a segment never
-/// is.
-#[derive(Debug)]
-pub struct TextSegmentRefused {
-    route: UrlRoute,
-    text_segment: &'static str,
-}
-
-impl fmt::Display for TextSegmentRefused {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            formatter,
-            "{} holds the text segment `{}`: a segment is never empty, `.` or `..`",
-            self.route, self.text_segment
-        )
-    }
-}
-
-impl Error for TextSegmentRefused {}
 
 /// Two routes answer GET at one place, which axum refuses: their paths are the same but for
 /// the types of their parameters.

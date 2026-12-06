@@ -70,7 +70,7 @@ impl UrlPath {
 impl<Parameters: 'static> UrlPath<Parameters> {
     /// This path followed by a segment that is always `text`.
     ///
-    /// A `text` that is empty, `.` or `..` is refused when the app builds its router: a segment
+    /// A route whose path holds a `text` that is empty, `.` or `..` does not compile: a segment
     /// is never one of them ([`UrlPathParameter`] says why).
     pub const fn segment(&'static self, text: &'static str) -> Self {
         self.followed_by(UrlPathSegment::Text(text))
@@ -91,13 +91,17 @@ impl<Parameters: 'static> UrlPath<Parameters> {
 }
 
 impl<Parameters> UrlPath<Parameters> {
-    pub(crate) fn text_segment_that_is_empty_or_dots(&self) -> Option<&'static str> {
-        self.segments?
-            .last_first()
-            .find_map(|segment| match segment {
-                UrlPathSegment::Text(text) if is_empty_or_dots(text) => Some(text),
-                UrlPathSegment::Text(_) | UrlPathSegment::Parameter { .. } => None,
-            })
+    pub(crate) const fn holds_a_text_segment_that_is_empty_or_dots(&self) -> bool {
+        let mut segments_not_yet_looked_at = self.segments.as_ref();
+        while let Some(UrlPathSegments { last, before }) = segments_not_yet_looked_at {
+            if let UrlPathSegment::Text(text) = last
+                && is_empty_or_dots(text)
+            {
+                return true;
+            }
+            segments_not_yet_looked_at = *before;
+        }
+        false
     }
 }
 
@@ -307,8 +311,8 @@ an_integer_is_a_url_path_parameter!(
     u8, u16, u32, u64, u128, usize, i8, i16, i32, i64, i128, isize
 );
 
-fn is_empty_or_dots(segment: &str) -> bool {
-    matches!(segment, "" | "." | "..")
+const fn is_empty_or_dots(segment: &str) -> bool {
+    matches!(segment.as_bytes(), b"" | b"." | b"..")
 }
 
 fn unescaped(written_segment: &str) -> Option<Cow<'_, str>> {
@@ -451,3 +455,37 @@ macro_rules! a_url_path_takes_up_to_these_parameters {
 }
 
 a_url_path_takes_up_to_these_parameters!(; (A, 0), (B, 1), (C, 2), (D, 3));
+
+#[cfg(test)]
+mod tests {
+    use super::UrlPath;
+
+    const DOCTORS: UrlPath = UrlPath::ROOT.segment("doctors");
+    const DOCTOR: UrlPath<(u64,)> = DOCTORS.parameter::<u64>();
+
+    #[test]
+    fn a_path_holds_a_text_segment_that_is_empty_or_dots_wherever_that_segment_is() {
+        const EMPTY_FIRST: UrlPath = UrlPath::ROOT.segment("").segment("doctors");
+        const DOT_LAST: UrlPath = DOCTORS.segment(".");
+        const DOTS_BETWEEN: UrlPath = DOCTORS.segment("..").segment("reports");
+        const DOTS_BEFORE_A_PARAMETER: UrlPath<(u64,)> = DOCTORS.segment("..").parameter::<u64>();
+        const DOTS_AFTER_A_PARAMETER: UrlPath<(u64,)> = DOCTOR.segment("..");
+
+        assert!(EMPTY_FIRST.holds_a_text_segment_that_is_empty_or_dots());
+        assert!(DOT_LAST.holds_a_text_segment_that_is_empty_or_dots());
+        assert!(DOTS_BETWEEN.holds_a_text_segment_that_is_empty_or_dots());
+        assert!(DOTS_BEFORE_A_PARAMETER.holds_a_text_segment_that_is_empty_or_dots());
+        assert!(DOTS_AFTER_A_PARAMETER.holds_a_text_segment_that_is_empty_or_dots());
+    }
+
+    #[test]
+    fn a_path_whose_text_segments_only_start_with_dots_holds_none_that_is_empty_or_dots() {
+        const THREE_DOTS: UrlPath = DOCTORS.segment("...");
+        const DOT_AND_MORE: UrlPath<(u64,)> = DOCTOR.segment(".well-known").segment("..7");
+
+        assert!(!UrlPath::ROOT.holds_a_text_segment_that_is_empty_or_dots());
+        assert!(!DOCTOR.holds_a_text_segment_that_is_empty_or_dots());
+        assert!(!THREE_DOTS.holds_a_text_segment_that_is_empty_or_dots());
+        assert!(!DOT_AND_MORE.holds_a_text_segment_that_is_empty_or_dots());
+    }
+}

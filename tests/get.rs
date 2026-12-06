@@ -123,15 +123,6 @@ a_url_type_answered_as_the_home_at!(
     UrlPath::ROOT.segment("doctors").segment("new")
 );
 a_url_type_answered_as_the_home_at!(OpeningHoursUrl, UrlPath::ROOT.segment(":opening-hours"));
-a_url_type_answered_as_the_home_at!(EmptySegmentUrl, UrlPath::ROOT.segment(""));
-a_url_type_answered_as_the_home_at!(DotSegmentUrl, UrlPath::ROOT.segment("doctors").segment("."));
-a_url_type_answered_as_the_home_at!(
-    TwoDotsSegmentUrl,
-    UrlPath::ROOT
-        .segment("doctors")
-        .segment("..")
-        .segment("reports")
-);
 
 struct Doctor {
     number: u64,
@@ -318,42 +309,6 @@ async fn a_text_segment_that_starts_with_a_colon_is_answered_at_that_text() {
     assert_eq!(
         answer_of_get(&app, "/doctors").await.status(),
         StatusCode::NOT_FOUND
-    );
-}
-
-fn error_of_routing_only<U>() -> String
-where
-    U: Get<State = Clinic> + 'static,
-{
-    let router = UrlRoutes::new().route_get_to::<U>().router();
-    router.map(|_| ()).unwrap_err().to_string()
-}
-
-#[test]
-fn a_url_type_with_a_text_segment_that_is_empty_or_dots_is_an_error_that_names_it_and_its_line() {
-    let routes = UrlRoutes::<Clinic>::new();
-    let line = line!() + 1;
-    let router = routes.route_get_to::<TwoDotsSegmentUrl>().router();
-
-    let error = router.map(|_| ()).unwrap_err().to_string();
-    assert!(
-        error.starts_with(&format!(
-            "`get::TwoDotsSegmentUrl` at `/doctors/%FF/reports` (tests/get.rs:{line}:"
-        )),
-        "{error}"
-    );
-    assert!(
-        error.ends_with("holds the text segment `..`: a segment is never empty, `.` or `..`"),
-        "{error}"
-    );
-
-    assert!(
-        error_of_routing_only::<EmptySegmentUrl>()
-            .ends_with("holds the text segment ``: a segment is never empty, `.` or `..`")
-    );
-    assert!(
-        error_of_routing_only::<DotSegmentUrl>()
-            .ends_with("holds the text segment `.`: a segment is never empty, `.` or `..`")
     );
 }
 
