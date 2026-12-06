@@ -106,8 +106,8 @@ pub trait ResourceUrl: Sized {
 }
 
 /// The URLs of a URL type as text: read from a path and printed, both as [`ResourceUrl::PATH`]
-/// says. The library implements it for every URL type, and a URL type cannot read or print its
-/// URLs another way. A URL type that writes one of these methods itself does not compile:
+/// says. The library implements it for every URL type, and a URL type cannot implement it
+/// another way. One that writes `display` in its [`ResourceUrl`] does not compile:
 ///
 /// ```compile_fail,E0407
 /// # use std::fmt::Display;
@@ -127,6 +127,40 @@ pub trait ResourceUrl: Sized {
 ///
 ///     fn display(&self) -> impl Display {
 ///         "/doctor"
+///     }
+/// }
+/// ```
+///
+/// Neither does one that writes `from_path` there:
+///
+/// ```compile_fail,E0407
+/// # use htmx_rust::{ResourceUrl, UrlPath};
+/// # pub struct DoctorsUrl;
+/// impl ResourceUrl for DoctorsUrl {
+///     # type Parameters = ();
+///     # const PATH: UrlPath = UrlPath::ROOT.segment("doctors");
+///     # fn from_parameters((): ()) -> Self { Self }
+///     # fn parameters(&self) {}
+///     // ...
+///     fn from_path(path: &str) -> Option<Self> {
+///         (path == "/doctor").then_some(Self)
+///     }
+/// }
+/// ```
+///
+/// Nor one that writes `prints_exactly`:
+///
+/// ```compile_fail,E0407
+/// # use htmx_rust::{ResourceUrl, UrlPath};
+/// # pub struct DoctorsUrl;
+/// impl ResourceUrl for DoctorsUrl {
+///     # type Parameters = ();
+///     # const PATH: UrlPath = UrlPath::ROOT.segment("doctors");
+///     # fn from_parameters((): ()) -> Self { Self }
+///     # fn parameters(&self) {}
+///     // ...
+///     fn prints_exactly(&self, path: &str) -> bool {
+///         path == "/doctor"
 ///     }
 /// }
 /// ```
