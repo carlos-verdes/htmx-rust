@@ -33,8 +33,7 @@ impl Clinic {
         }
     }
 
-    /// The use case of a doctor's page.
-    fn doctor(&self, number: u64) -> Doctor {
+    fn ask_for_doctor(&self, number: u64) -> Doctor {
         self.doctors_asked_for.lock().unwrap().push(number);
         Doctor { number }
     }
@@ -200,7 +199,7 @@ macro_rules! a_url_type_answered_as_the_doctor_of_its_parameter_at {
             type View = DoctorView;
 
             async fn get(self, _request: &Parts, clinic: &Clinic) -> Doctor {
-                clinic.doctor(self.doctor.into())
+                clinic.ask_for_doctor(self.doctor.into())
             }
 
             fn present(doctor: Doctor) -> Answer<DoctorView> {
