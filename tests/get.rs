@@ -1,4 +1,7 @@
-use std::sync::{Arc, Mutex};
+use std::{
+    fmt::{self, Display},
+    sync::{Arc, Mutex},
+};
 
 use axum::{
     Router,
@@ -10,7 +13,7 @@ use axum::{
     },
     response::Response,
 };
-use htmx_rust::{Answer, Get, Html, ResourceUrl, UrlPath, UrlRoutes, View};
+use htmx_rust::{Answer, Get, Html, ResourceUrl, UrlPath, UrlPathParameter, UrlRoutes, View};
 use proptest::prelude::*;
 use tower::ServiceExt;
 
@@ -141,69 +144,87 @@ impl View for DoctorView {
     }
 }
 
-struct DoctorUrl {
-    doctor: u64,
-}
+/// A URN no URL can print: what its type gives for its segment fails to write.
+#[derive(Clone)]
+struct UrnThatFailsToPrint(u64);
 
-impl ResourceUrl for DoctorUrl {
-    type Parameters = (u64,);
-
-    const PATH: UrlPath<Self::Parameters> = UrlPath::ROOT.segment("doctors").parameter::<u64>();
-
-    fn from_parameters((doctor,): Self::Parameters) -> Self {
-        Self { doctor }
-    }
-
-    fn parameters(&self) -> (&u64,) {
-        (&self.doctor,)
+impl From<UrnThatFailsToPrint> for u64 {
+    fn from(urn: UrnThatFailsToPrint) -> Self {
+        urn.0
     }
 }
 
-impl Get for DoctorUrl {
-    type State = Clinic;
-    type Resource = Doctor;
-    type View = DoctorView;
+struct TextThatFailsToPrint;
 
-    async fn get(self, _request: &Parts, clinic: &Clinic) -> Doctor {
-        clinic.doctor(self.doctor)
-    }
-
-    fn present(doctor: Doctor) -> Answer<DoctorView> {
-        Answer::ok(DoctorView(doctor))
+impl Display for TextThatFailsToPrint {
+    fn fmt(&self, _formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        Err(fmt::Error)
     }
 }
 
-struct SurgeonUrl {
-    surgeon: u64,
-}
-
-impl ResourceUrl for SurgeonUrl {
-    type Parameters = (u64,);
-
-    const PATH: UrlPath<Self::Parameters> = UrlPath::ROOT.segment("doctors").parameter::<u64>();
-
-    fn from_parameters((surgeon,): Self::Parameters) -> Self {
-        Self { surgeon }
+impl UrlPathParameter for UrnThatFailsToPrint {
+    fn from_url_path_segment(segment: &str) -> Option<Self> {
+        segment.parse().ok().map(Self)
     }
 
-    fn parameters(&self) -> (&u64,) {
-        (&self.surgeon,)
+    fn url_path_segment(&self) -> impl Display {
+        TextThatFailsToPrint
     }
 }
 
-impl Get for SurgeonUrl {
-    type State = Clinic;
-    type Resource = Doctor;
-    type View = DoctorView;
+macro_rules! a_url_type_answered_as_the_doctor_of_its_parameter_at {
+    ($url_type:ident, $parameter:ty, $path:expr) => {
+        struct $url_type {
+            doctor: $parameter,
+        }
 
-    async fn get(self, _request: &Parts, clinic: &Clinic) -> Doctor {
-        clinic.doctor(self.surgeon)
-    }
+        impl ResourceUrl for $url_type {
+            type Parameters = ($parameter,);
 
-    fn present(doctor: Doctor) -> Answer<DoctorView> {
-        Answer::ok(DoctorView(doctor))
-    }
+            const PATH: UrlPath<Self::Parameters> = $path;
+
+            fn from_parameters((doctor,): Self::Parameters) -> Self {
+                Self { doctor }
+            }
+
+            fn parameters(&self) -> (&$parameter,) {
+                (&self.doctor,)
+            }
+        }
+
+        impl Get for $url_type {
+            type State = Clinic;
+            type Resource = Doctor;
+            type View = DoctorView;
+
+            async fn get(self, _request: &Parts, clinic: &Clinic) -> Doctor {
+                clinic.doctor(self.doctor.into())
+            }
+
+            fn present(doctor: Doctor) -> Answer<DoctorView> {
+                Answer::ok(DoctorView(doctor))
+            }
+        }
+    };
 }
+
+a_url_type_answered_as_the_doctor_of_its_parameter_at!(
+    DoctorUrl,
+    u64,
+    UrlPath::ROOT.segment("doctors").parameter::<u64>()
+);
+a_url_type_answered_as_the_doctor_of_its_parameter_at!(
+    SurgeonUrl,
+    u64,
+    UrlPath::ROOT.segment("doctors").parameter::<u64>()
+);
+a_url_type_answered_as_the_doctor_of_its_parameter_at!(
+    DoctorWhoseUrnFailsToPrintUrl,
+    UrnThatFailsToPrint,
+    UrlPath::ROOT
+        .segment("doctors-whose-urn-fails-to-print")
+        .parameter::<UrnThatFailsToPrint>()
+);
 
 fn app_that_answers_a_doctor(clinic: &Clinic) -> Router {
     UrlRoutes::new()
@@ -388,7 +409,6 @@ async fn a_path_that_does_not_read_as_a_url_of_its_route_answers_404_and_calls_n
         "/doctors/-7",
         "/doctors/%FF",
         "/doctors/..",
-        "/doctors/7/",
     ] {
         let response = answer_of_get(&app, path).await;
 
@@ -421,7 +441,35 @@ fn two_url_types_with_a_parameter_at_one_place_are_an_error_that_names_both_and_
 }
 
 #[tokio::test]
-async fn a_text_segment_beside_a_parameter_is_no_error_and_axum_says_which_answers() {
+async fn a_path_axum_routes_to_no_url_type_answers_the_404_of_axum_though_it_reads_as_a_url() {
+    let clinic = Clinic::seaside();
+    let app = app_that_answers_a_doctor(&clinic);
+
+    for path in ["/%64octors/7", "/doctors/7/"] {
+        let response = answer_of_get(&app, path).await;
+
+        assert_eq!(response.status(), StatusCode::NOT_FOUND, "{path}");
+    }
+    assert_eq!(clinic.doctors_asked_for(), [0_u64; 0]);
+}
+
+#[tokio::test]
+async fn another_spelling_of_a_url_that_fails_to_print_answers_500_and_calls_no_use_case() {
+    let clinic = Clinic::seaside();
+    let app = UrlRoutes::new()
+        .route_get_to::<DoctorWhoseUrnFailsToPrintUrl>()
+        .router()
+        .unwrap()
+        .with_state(clinic.clone());
+
+    let response = answer_of_get(&app, "/doctors-whose-urn-fails-to-print/7").await;
+
+    assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(clinic.doctors_asked_for(), [0_u64; 0]);
+}
+
+#[tokio::test]
+async fn a_text_segment_beside_a_parameter_is_no_error_and_both_url_types_answer() {
     let clinic = Clinic::seaside();
     let app = UrlRoutes::new()
         .route_get_to::<DoctorUrl>()
@@ -430,50 +478,55 @@ async fn a_text_segment_beside_a_parameter_is_no_error_and_axum_says_which_answe
         .unwrap()
         .with_state(clinic.clone());
 
-    assert_eq!(
-        answer_of_get(&app, "/doctors/7").await.status(),
-        StatusCode::OK
-    );
+    for path in ["/doctors/new", "/doctors/7"] {
+        assert_eq!(
+            answer_of_get(&app, path).await.status(),
+            StatusCode::OK,
+            "{path}"
+        );
+    }
     assert_eq!(clinic.doctors_asked_for(), [7]);
 }
 
-fn a_spelling_of(doctor: u64) -> impl Strategy<Value = String> {
+fn another_spelling_of(doctor: u64) -> impl Strategy<Value = String> {
     let digits = doctor.to_string().chars().collect::<Vec<_>>();
     let each_digit_escaped_or_not = prop::collection::vec(any::<bool>(), digits.len());
-    (0_usize..4, each_digit_escaped_or_not).prop_map(move |(zeros_before, escaped)| {
-        let written_digits = digits
-            .iter()
-            .zip(escaped)
-            .map(|(digit, escaped)| match escaped {
-                true => format!("%{:02X}", u32::from(*digit)),
-                false => digit.to_string(),
-            })
-            .collect::<String>();
-        format!("/doctors/{}{written_digits}", "0".repeat(zeros_before))
-    })
+    (0_usize..4, each_digit_escaped_or_not)
+        .prop_filter(
+            "the printed spelling has no zero before it and no digit escaped",
+            |(zeros_before, escaped)| *zeros_before > 0 || escaped.contains(&true),
+        )
+        .prop_map(move |(zeros_before, escaped)| {
+            let written_digits = digits
+                .iter()
+                .zip(escaped)
+                .map(|(digit, escaped)| match escaped {
+                    true => format!("%{:02X}", u32::from(*digit)),
+                    false => digit.to_string(),
+                })
+                .collect::<String>();
+            format!("/doctors/{}{written_digits}", "0".repeat(zeros_before))
+        })
 }
 
 proptest! {
     #[test]
-    fn any_spelling_of_a_url_answers_200_or_one_308_to_the_spelling_that_answers_200(
-        (doctor, spelling) in any::<u64>().prop_flat_map(|doctor| (Just(doctor), a_spelling_of(doctor))),
+    fn another_spelling_of_a_url_answers_one_308_to_the_spelling_that_answers_200(
+        (doctor, another_spelling) in any::<u64>()
+            .prop_flat_map(|doctor| (Just(doctor), another_spelling_of(doctor))),
     ) {
         let clinic = Clinic::seaside();
         let app = app_that_answers_a_doctor(&clinic);
         let printed_url = format!("/doctors/{doctor}");
         let runtime = tokio::runtime::Builder::new_current_thread().build().unwrap();
 
-        let response = runtime.block_on(answer_of_get(&app, &spelling));
+        let response = runtime.block_on(answer_of_get(&app, &another_spelling));
 
-        if spelling == printed_url {
-            prop_assert_eq!(response.status(), StatusCode::OK);
-        } else {
-            prop_assert_eq!(response.status(), StatusCode::PERMANENT_REDIRECT);
-            prop_assert_eq!(location(&response), &printed_url);
-            prop_assert_eq!(clinic.doctors_asked_for(), [0_u64; 0]);
-            let response = runtime.block_on(answer_of_get(&app, &printed_url));
-            prop_assert_eq!(response.status(), StatusCode::OK);
-        }
+        prop_assert_eq!(response.status(), StatusCode::PERMANENT_REDIRECT);
+        prop_assert_eq!(location(&response), &printed_url);
+        prop_assert_eq!(clinic.doctors_asked_for(), [0_u64; 0]);
+        let response = runtime.block_on(answer_of_get(&app, &printed_url));
+        prop_assert_eq!(response.status(), StatusCode::OK);
         prop_assert_eq!(clinic.doctors_asked_for(), [doctor]);
     }
 }

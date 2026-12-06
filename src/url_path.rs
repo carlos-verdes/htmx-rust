@@ -149,17 +149,9 @@ impl<Parameters: UrlPathParameters> UrlPath<Parameters> {
 }
 
 impl<Parameters> UrlPath<Parameters> {
-    /// This path as axum writes a route: each parameter is its position between braces, so
-    /// two paths with a parameter at the same place give the same route.
-    pub(crate) fn axum_route(&self) -> impl Display {
-        fmt::from_fn(|output| {
-            self.write_with_each_parameter_written_by(output, &|position, output| {
-                write!(output, "{{{position}}}")
-            })
-        })
-    }
-
-    fn write_with_each_parameter_written_by(
+    /// Writes this path with what `write_parameter_at` writes where the parameter at each
+    /// position goes, counted from the first.
+    pub(crate) fn write_with_each_parameter_written_by(
         &self,
         output: &mut fmt::Formatter<'_>,
         write_parameter_at: &impl Fn(usize, &mut fmt::Formatter<'_>) -> fmt::Result,

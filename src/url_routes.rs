@@ -1,4 +1,10 @@
-use std::{any::type_name, error::Error, fmt, ops::ControlFlow, panic::Location};
+use std::{
+    any::type_name,
+    error::Error,
+    fmt::{self, Write},
+    ops::ControlFlow,
+    panic::Location,
+};
 
 use axum::{
     Router,
@@ -8,7 +14,7 @@ use axum::{
     routing::{self, MethodRouter},
 };
 
-use crate::Get;
+use crate::{Get, UrlPath};
 
 /// The routes of the URL types an app answers, from which the library builds the app's router.
 pub struct UrlRoutes<S> {
@@ -48,7 +54,7 @@ where
     {
         let route = UrlRoute {
             url_type_name: type_name::<U>(),
-            axum_route: U::PATH.axum_route().to_string(),
+            axum_route: axum_route(&U::PATH),
             source_location: Location::caller(),
         };
         if let Some(text_segment) = U::PATH.text_segment_that_is_empty_or_dots() {
@@ -98,6 +104,17 @@ where
     }
 }
 
+/// A path as axum writes a route: each parameter is its position between braces, so two paths
+/// with a parameter at the same place give the same route.
+fn axum_route<Parameters>(path: &UrlPath<Parameters>) -> String {
+    fmt::from_fn(|output| {
+        path.write_with_each_parameter_written_by(output, &|position, output| {
+            write!(output, "{{{position}}}")
+        })
+    })
+    .to_string()
+}
+
 /// Answers GET at a path axum routed to `U` with what the controller and the presenter of `U`
 /// give, unless the library answers before them.
 async fn answer_get<U: Get>(State(state): State<U::State>, request: Request) -> Response {
@@ -111,7 +128,8 @@ async fn answer_get<U: Get>(State(state): State<U::State>, request: Request) -> 
 
 /// The URL of `U` the request asks for, when its path is the text that URL prints. Otherwise
 /// the library answers: `404` when the path does not read as a URL of `U`, and `308` to the
-/// text the URL prints when the path is another spelling of it.
+/// text the URL prints when the path is another spelling of it, or `500` when a parameter of
+/// the URL fails to print.
 fn url_or_answer_before_the_controller<U: Get>(request: &Parts) -> ControlFlow<Response, U> {
     let path = request.uri.path();
     let Some(url) = U::from_path(path) else {
@@ -120,11 +138,15 @@ fn url_or_answer_before_the_controller<U: Get>(request: &Parts) -> ControlFlow<R
     if url.is_printed_as(path) {
         return ControlFlow::Continue(url);
     }
-    let printed_url = match request.uri.query() {
-        Some(query) => format!("{}?{query}", url.display()),
-        None => url.display().to_string(),
+    let mut printed_url = String::new();
+    let printed = match request.uri.query() {
+        Some(query) => write!(printed_url, "{}?{query}", url.display()),
+        None => write!(printed_url, "{}", url.display()),
     };
-    ControlFlow::Break(Redirect::permanent(&printed_url).into_response())
+    ControlFlow::Break(match printed {
+        Ok(()) => Redirect::permanent(&printed_url).into_response(),
+        Err(fmt::Error) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    })
 }
 
 /// Why the routes an app added cannot be one router.
