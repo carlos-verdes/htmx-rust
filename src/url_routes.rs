@@ -14,12 +14,11 @@ use axum::{
     routing::{self, MethodRouter},
 };
 
-use crate::{Get, UrlPath, UrlPathParameters};
+use crate::{Get, UrlPathParameters, url_path::UrlPathWithoutATextSegmentThatIsEmptyOrDots};
 
 /// The routes of the URL types an app answers, from which the library builds the app's router.
 pub struct UrlRoutes<S> {
     routes: Vec<UrlRouteGivenToAxum<S>>,
-    first_text_segment_refused: Option<TextSegmentRefused>,
 }
 
 /// A URL type the app answers: its path, with the type of each parameter where the parameter
@@ -42,10 +41,7 @@ where
     S: Clone + Send + Sync + 'static,
 {
     pub fn new() -> Self {
-        Self {
-            routes: Vec::new(),
-            first_text_segment_refused: None,
-        }
+        Self { routes: Vec::new() }
     }
 
     /// GET at a URL of `U` is answered by the controller and the presenter of `U`.
@@ -56,21 +52,14 @@ where
     where
         U: Get<State = S> + 'static,
     {
-        let route = UrlRoute {
-            url_type_name: type_name::<U>(),
-            path: path_with_the_type_of_each_parameter(&U::PATH),
-            source_location: Location::caller(),
-        };
-        if let Some(text_segment) = U::PATH.text_segment_that_is_empty_or_dots() {
-            self.first_text_segment_refused
-                .get_or_insert_with(|| TextSegmentRefused {
-                    route: route.clone(),
-                    text_segment,
-                });
-        }
+        let path = UrlPathWithoutATextSegmentThatIsEmptyOrDots::of::<U>();
         self.routes.push(UrlRouteGivenToAxum {
-            route,
-            axum_path: axum_path(&U::PATH),
+            route: UrlRoute {
+                url_type_name: type_name::<U>(),
+                path: path_with_the_type_of_each_parameter(&path),
+                source_location: Location::caller(),
+            },
+            axum_path: axum_path(&path),
             method_router: routing::get(answer_get::<U>),
         });
         self
@@ -80,10 +69,7 @@ where
     ///
     /// What axum would refuse with a panic is returned as an error that names the URL types
     /// and the lines that added them.
-    pub fn router(self) -> Result<Router<S>, UrlRoutesError> {
-        if let Some(text_segment_refused) = self.first_text_segment_refused {
-            return Err(UrlRoutesError::TextSegmentRefused(text_segment_refused));
-        }
+    pub fn router(self) -> Result<Router<S>, UrlRoutesAtOnePlace> {
         let mut router = Router::new().without_v07_checks();
         let mut routed = Vec::<(String, UrlRoute)>::new();
         for UrlRouteGivenToAxum {
@@ -96,10 +82,10 @@ where
                 .iter()
                 .find(|(earlier_axum_path, _)| *earlier_axum_path == axum_path)
             {
-                return Err(UrlRoutesError::UrlRoutesAtOnePlace(UrlRoutesAtOnePlace {
+                return Err(UrlRoutesAtOnePlace {
                     first: first.clone(),
                     second: route,
-                }));
+                });
             }
             router = router.route(&axum_path, method_router);
             routed.push((axum_path, route));
@@ -119,7 +105,7 @@ where
 
 /// A path as axum writes one: each parameter is its position between braces, so two paths that
 /// are the same but for the types of their parameters are written the same.
-fn axum_path<Parameters>(path: &UrlPath<Parameters>) -> String {
+fn axum_path<Parameters>(path: &UrlPathWithoutATextSegmentThatIsEmptyOrDots<Parameters>) -> String {
     fmt::from_fn(|output| {
         path.write_with_each_parameter_written_by(output, &|position, output| {
             write!(output, "{{{position}}}")
@@ -130,7 +116,7 @@ fn axum_path<Parameters>(path: &UrlPath<Parameters>) -> String {
 
 /// A path as an error shows it: the name of the type of each parameter between braces.
 fn path_with_the_type_of_each_parameter<Parameters: UrlPathParameters>(
-    path: &UrlPath<Parameters>,
+    path: &UrlPathWithoutATextSegmentThatIsEmptyOrDots<Parameters>,
 ) -> String {
     fmt::from_fn(|output| {
         path.write_with_each_parameter_written_by(output, &|position, output| {
@@ -175,46 +161,6 @@ fn url_or_answer_before_the_controller<U: Get>(request: &Parts) -> ControlFlow<R
         Err(fmt::Error) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     })
 }
-
-/// Why the routes an app added cannot be one router.
-#[derive(Debug)]
-pub enum UrlRoutesError {
-    UrlRoutesAtOnePlace(UrlRoutesAtOnePlace),
-    TextSegmentRefused(TextSegmentRefused),
-}
-
-impl fmt::Display for UrlRoutesError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::UrlRoutesAtOnePlace(url_routes_at_one_place) => {
-                url_routes_at_one_place.fmt(formatter)
-            }
-            Self::TextSegmentRefused(text_segment_refused) => text_segment_refused.fmt(formatter),
-        }
-    }
-}
-
-impl Error for UrlRoutesError {}
-
-/// The path of a route holds a text segment that is empty, `.` or `..`, which a segment never
-/// is.
-#[derive(Debug)]
-pub struct TextSegmentRefused {
-    route: UrlRoute,
-    text_segment: &'static str,
-}
-
-impl fmt::Display for TextSegmentRefused {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            formatter,
-            "{} holds the text segment `{}`: a segment is never empty, `.` or `..`",
-            self.route, self.text_segment
-        )
-    }
-}
-
-impl Error for TextSegmentRefused {}
 
 /// Two routes answer GET at one place, which axum refuses: their paths are the same but for
 /// the types of their parameters.

@@ -5,6 +5,8 @@ use std::{
     marker::PhantomData,
 };
 
+use crate::ResourceUrl;
+
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
 
 /// The path of a [`ResourceUrl`](crate::ResourceUrl): its segments in order, each one a text or
@@ -70,8 +72,9 @@ impl UrlPath {
 impl<Parameters: 'static> UrlPath<Parameters> {
     /// This path followed by a segment that is always `text`.
     ///
-    /// A `text` that is empty, `.` or `..` is refused when the app builds its router: a segment
-    /// is never one of them ([`UrlPathParameter`] says why).
+    /// A URL type whose path holds a `text` that is empty, `.` or `..` does not compile once a
+    /// URL of it is printed, read or routed: a segment is never one of them
+    /// ([`UrlPathParameter`] says why).
     pub const fn segment(&'static self, text: &'static str) -> Self {
         self.followed_by(UrlPathSegment::Text(text))
     }
@@ -91,21 +94,40 @@ impl<Parameters: 'static> UrlPath<Parameters> {
 }
 
 impl<Parameters> UrlPath<Parameters> {
-    pub(crate) fn text_segment_that_is_empty_or_dots(&self) -> Option<&'static str> {
-        self.segments?
-            .last_first()
-            .find_map(|segment| match segment {
-                UrlPathSegment::Text(text) if is_empty_or_dots(text) => Some(text),
-                UrlPathSegment::Text(_) | UrlPathSegment::Parameter { .. } => None,
-            })
+    const fn holds_a_text_segment_that_is_empty_or_dots(&self) -> bool {
+        let mut segments_not_yet_looked_at = self.segments.as_ref();
+        while let Some(UrlPathSegments { last, before }) = segments_not_yet_looked_at {
+            if let UrlPathSegment::Text(text) = last
+                && is_empty_or_dots(text)
+            {
+                return true;
+            }
+            segments_not_yet_looked_at = *before;
+        }
+        false
     }
 }
 
-impl<Parameters: UrlPathParameters> UrlPath<Parameters> {
+/// The path of a URL type, which the compiler refuses when a text segment of it is empty, `.`
+/// or `..`. A path is read, printed and routed only as one of these.
+pub(crate) struct UrlPathWithoutATextSegmentThatIsEmptyOrDots<Parameters>(UrlPath<Parameters>);
+
+impl<Parameters: UrlPathParameters> UrlPathWithoutATextSegmentThatIsEmptyOrDots<Parameters> {
+    pub(crate) fn of<Url: ResourceUrl<Parameters = Parameters>>() -> Self {
+        const {
+            if Url::PATH.holds_a_text_segment_that_is_empty_or_dots() {
+                panic!(
+                    "the path of this URL type holds a text segment that is empty, `.` or `..`, which a segment never is"
+                );
+            }
+        }
+        Self(Url::PATH)
+    }
+
     /// The parameters written in `path`, when `path` is written as this path says.
     pub(crate) fn parameters_in(&self, path: &str) -> Option<Parameters> {
         let written_segments = path.strip_prefix('/')?;
-        let Some(segments) = self.segments else {
+        let Some(segments) = self.0.segments else {
             return if written_segments.is_empty() {
                 Parameters::from_positions_and_written_segments(std::iter::empty())
             } else {
@@ -149,7 +171,7 @@ impl<Parameters: UrlPathParameters> UrlPath<Parameters> {
     }
 }
 
-impl<Parameters> UrlPath<Parameters> {
+impl<Parameters> UrlPathWithoutATextSegmentThatIsEmptyOrDots<Parameters> {
     /// Writes this path with what `write_parameter_at` writes where the parameter at each
     /// position goes, counted from the first.
     pub(crate) fn write_with_each_parameter_written_by(
@@ -157,16 +179,10 @@ impl<Parameters> UrlPath<Parameters> {
         output: &mut fmt::Formatter<'_>,
         write_parameter_at: &impl Fn(usize, &mut fmt::Formatter<'_>) -> fmt::Result,
     ) -> fmt::Result {
-        match &self.segments {
+        match &self.0.segments {
             Some(segments) => segments.write(output, write_parameter_at),
             None => output.write_char('/'),
         }
-    }
-}
-
-impl Display for UrlPath {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        self.write(&(), formatter)
     }
 }
 
@@ -307,8 +323,8 @@ an_integer_is_a_url_path_parameter!(
     u8, u16, u32, u64, u128, usize, i8, i16, i32, i64, i128, isize
 );
 
-fn is_empty_or_dots(segment: &str) -> bool {
-    matches!(segment, "" | "." | "..")
+const fn is_empty_or_dots(segment: &str) -> bool {
+    matches!(segment.as_bytes(), b"" | b"." | b"..")
 }
 
 fn unescaped(written_segment: &str) -> Option<Cow<'_, str>> {
@@ -451,3 +467,86 @@ macro_rules! a_url_path_takes_up_to_these_parameters {
 }
 
 a_url_path_takes_up_to_these_parameters!(; (A, 0), (B, 1), (C, 2), (D, 3));
+
+#[cfg(test)]
+mod tests {
+    use std::fmt;
+
+    use proptest::prelude::*;
+
+    use super::{UrlPath, UrlPathSegment, UrlPathWithoutATextSegmentThatIsEmptyOrDots};
+
+    const DOCTORS: UrlPath = UrlPath::ROOT.segment("doctors");
+    const DOCTOR: UrlPath<(u64,)> = DOCTORS.parameter::<u64>();
+
+    #[test]
+    fn a_path_holds_a_text_segment_that_is_empty_or_dots_wherever_that_segment_is() {
+        const EMPTY_FIRST: UrlPath = UrlPath::ROOT.segment("").segment("doctors");
+        const DOT_LAST: UrlPath = DOCTORS.segment(".");
+        const DOTS_BETWEEN: UrlPath = DOCTORS.segment("..").segment("reports");
+        const DOTS_BEFORE_A_PARAMETER: UrlPath<(u64,)> = DOCTORS.segment("..").parameter::<u64>();
+        const DOTS_AFTER_A_PARAMETER: UrlPath<(u64,)> = DOCTOR.segment("..");
+
+        assert!(EMPTY_FIRST.holds_a_text_segment_that_is_empty_or_dots());
+        assert!(DOT_LAST.holds_a_text_segment_that_is_empty_or_dots());
+        assert!(DOTS_BETWEEN.holds_a_text_segment_that_is_empty_or_dots());
+        assert!(DOTS_BEFORE_A_PARAMETER.holds_a_text_segment_that_is_empty_or_dots());
+        assert!(DOTS_AFTER_A_PARAMETER.holds_a_text_segment_that_is_empty_or_dots());
+    }
+
+    #[test]
+    fn a_path_whose_text_segments_are_neither_empty_nor_dots_holds_none_that_is_empty_or_dots() {
+        const THREE_DOTS: UrlPath = DOCTORS.segment("...");
+        const DOT_AND_MORE: UrlPath<(u64,)> = DOCTOR.segment(".well-known").segment("..7");
+        const ONLY_SPACES: UrlPath = DOCTORS.segment("   ");
+
+        assert!(!UrlPath::ROOT.holds_a_text_segment_that_is_empty_or_dots());
+        assert!(!DOCTOR.holds_a_text_segment_that_is_empty_or_dots());
+        assert!(!THREE_DOTS.holds_a_text_segment_that_is_empty_or_dots());
+        assert!(!DOT_AND_MORE.holds_a_text_segment_that_is_empty_or_dots());
+        assert!(!ONLY_SPACES.holds_a_text_segment_that_is_empty_or_dots());
+    }
+
+    proptest! {
+        #[test]
+        fn a_path_holds_a_text_segment_that_is_empty_or_dots_only_when_one_of_its_texts_is_one(
+            text_or_parameter_of_each_segment in
+                prop::collection::vec(prop::option::of("[./a]{0,3}"), 0..6),
+        ) {
+            let mut path = UrlPath::ROOT;
+            for (position, text) in text_or_parameter_of_each_segment.iter().enumerate() {
+                path = kept_until_the_tests_end(path).followed_by(match text {
+                    Some(text) => UrlPathSegment::Text(text.clone().leak()),
+                    None => UrlPathSegment::Parameter { position },
+                });
+            }
+
+            prop_assert_eq!(
+                path.holds_a_text_segment_that_is_empty_or_dots(),
+                text_or_parameter_of_each_segment
+                    .iter()
+                    .any(|text| matches!(text.as_deref(), Some("" | "." | "..")))
+            );
+        }
+
+        #[test]
+        fn a_path_without_a_text_segment_that_is_empty_or_dots_reads_the_text_it_prints(
+            text_of_each_segment in prop::collection::vec(any::<String>(), 0..4),
+        ) {
+            let mut path = UrlPath::ROOT;
+            for text in &text_of_each_segment {
+                path = kept_until_the_tests_end(path).segment(text.clone().leak());
+            }
+            prop_assume!(!path.holds_a_text_segment_that_is_empty_or_dots());
+            let path = UrlPathWithoutATextSegmentThatIsEmptyOrDots(path);
+
+            let printed = fmt::from_fn(|output| path.write(&(), output)).to_string();
+
+            prop_assert_eq!(path.parameters_in(&printed), Some(()));
+        }
+    }
+
+    fn kept_until_the_tests_end(path: UrlPath) -> &'static UrlPath {
+        Box::leak(Box::new(path))
+    }
+}

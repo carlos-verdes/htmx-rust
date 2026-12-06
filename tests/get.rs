@@ -123,15 +123,7 @@ a_url_type_answered_as_the_home_at!(
     UrlPath::ROOT.segment("doctors").segment("new")
 );
 a_url_type_answered_as_the_home_at!(OpeningHoursUrl, UrlPath::ROOT.segment(":opening-hours"));
-a_url_type_answered_as_the_home_at!(EmptySegmentUrl, UrlPath::ROOT.segment(""));
-a_url_type_answered_as_the_home_at!(DotSegmentUrl, UrlPath::ROOT.segment("doctors").segment("."));
-a_url_type_answered_as_the_home_at!(
-    TwoDotsSegmentUrl,
-    UrlPath::ROOT
-        .segment("doctors")
-        .segment("..")
-        .segment("reports")
-);
+a_url_type_answered_as_the_home_at!(ThreeSpacesUrl, UrlPath::ROOT.segment("   "));
 
 struct Doctor {
     number: u64,
@@ -304,6 +296,26 @@ fn router_is_an_error_only_when_a_path_repeats_and_names_the_first_two_added() {
 }
 
 #[tokio::test]
+async fn a_text_segment_of_only_spaces_is_a_route_answered_at_its_escaped_text() {
+    let app = UrlRoutes::new()
+        .route_get_to::<ThreeSpacesUrl>()
+        .router()
+        .unwrap()
+        .with_state(Clinic::seaside());
+
+    let printed_path = ThreeSpacesUrl.display().to_string();
+    assert_eq!(printed_path, "/%20%20%20");
+    assert_eq!(
+        answer_of_get(&app, &printed_path).await.status(),
+        StatusCode::OK
+    );
+    assert_eq!(
+        answer_of_get(&app, "/").await.status(),
+        StatusCode::NOT_FOUND
+    );
+}
+
+#[tokio::test]
 async fn a_text_segment_that_starts_with_a_colon_is_answered_at_that_text() {
     let app = UrlRoutes::new()
         .route_get_to::<OpeningHoursUrl>()
@@ -318,42 +330,6 @@ async fn a_text_segment_that_starts_with_a_colon_is_answered_at_that_text() {
     assert_eq!(
         answer_of_get(&app, "/doctors").await.status(),
         StatusCode::NOT_FOUND
-    );
-}
-
-fn error_of_routing_only<U>() -> String
-where
-    U: Get<State = Clinic> + 'static,
-{
-    let router = UrlRoutes::new().route_get_to::<U>().router();
-    router.map(|_| ()).unwrap_err().to_string()
-}
-
-#[test]
-fn a_url_type_with_a_text_segment_that_is_empty_or_dots_is_an_error_that_names_it_and_its_line() {
-    let routes = UrlRoutes::<Clinic>::new();
-    let line = line!() + 1;
-    let router = routes.route_get_to::<TwoDotsSegmentUrl>().router();
-
-    let error = router.map(|_| ()).unwrap_err().to_string();
-    assert!(
-        error.starts_with(&format!(
-            "`get::TwoDotsSegmentUrl` at `/doctors/%FF/reports` (tests/get.rs:{line}:"
-        )),
-        "{error}"
-    );
-    assert!(
-        error.ends_with("holds the text segment `..`: a segment is never empty, `.` or `..`"),
-        "{error}"
-    );
-
-    assert!(
-        error_of_routing_only::<EmptySegmentUrl>()
-            .ends_with("holds the text segment ``: a segment is never empty, `.` or `..`")
-    );
-    assert!(
-        error_of_routing_only::<DotSegmentUrl>()
-            .ends_with("holds the text segment `.`: a segment is never empty, `.` or `..`")
     );
 }
 

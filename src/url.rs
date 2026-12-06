@@ -1,6 +1,6 @@
 use std::fmt::{self, Display, Write};
 
-use crate::{UrlPath, UrlPathParameters};
+use crate::{UrlPath, UrlPathParameters, url_path::UrlPathWithoutATextSegmentThatIsEmptyOrDots};
 
 /// A type whose values are the URLs of one kind, such as the URLs of a doctor's appointments.
 ///
@@ -70,6 +70,29 @@ use crate::{UrlPath, UrlPathParameters};
 ///
 /// const DOCTOR: UrlPath<(DoctorUrn,)> = UrlPath::ROOT.segment("doctors").parameter::<DoctorUrn>();
 /// ```
+///
+/// Neither does a URL type whose path holds a text segment that is empty, `.` or `..`, once a
+/// URL of it is printed, read or routed. `cargo build`, `cargo test` and `cargo run` say so;
+/// `cargo check` does not:
+///
+/// ```compile_fail,E0080
+/// # use htmx_rust::{ResourceUrl, UrlPath};
+/// pub struct ReportsUrl;
+///
+/// impl ResourceUrl for ReportsUrl {
+///     type Parameters = ();
+///
+///     const PATH: UrlPath = UrlPath::ROOT.segment("doctors").segment("..").segment("reports");
+///
+///     fn from_parameters((): ()) -> Self {
+///         Self
+///     }
+///
+///     fn parameters(&self) {}
+/// }
+///
+/// let link_to_the_reports = ReportsUrl.display().to_string();
+/// ```
 pub trait ResourceUrl: Sized {
     /// The types of the parameters of [`Self::PATH`], in order.
     type Parameters: UrlPathParameters;
@@ -83,7 +106,9 @@ pub trait ResourceUrl: Sized {
 
     /// The URL written as `path`, when `path` is written as [`Self::PATH`] says.
     fn from_path(path: &str) -> Option<Self> {
-        Self::PATH.parameters_in(path).map(Self::from_parameters)
+        UrlPathWithoutATextSegmentThatIsEmptyOrDots::of::<Self>()
+            .parameters_in(path)
+            .map(Self::from_parameters)
     }
 
     /// What this URL prints, in a link for example.
@@ -115,6 +140,7 @@ struct UrlText<'url, Url>(&'url Url);
 
 impl<Url: ResourceUrl> Display for UrlText<'_, Url> {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        Url::PATH.write(&self.0.parameters(), formatter)
+        UrlPathWithoutATextSegmentThatIsEmptyOrDots::of::<Url>()
+            .write(&self.0.parameters(), formatter)
     }
 }
