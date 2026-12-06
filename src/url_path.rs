@@ -458,7 +458,9 @@ a_url_path_takes_up_to_these_parameters!(; (A, 0), (B, 1), (C, 2), (D, 3));
 
 #[cfg(test)]
 mod tests {
-    use super::UrlPath;
+    use proptest::prelude::*;
+
+    use super::{UrlPath, UrlPathSegment};
 
     const DOCTORS: UrlPath = UrlPath::ROOT.segment("doctors");
     const DOCTOR: UrlPath<(u64,)> = DOCTORS.parameter::<u64>();
@@ -479,7 +481,7 @@ mod tests {
     }
 
     #[test]
-    fn a_path_whose_text_segments_only_start_with_dots_holds_none_that_is_empty_or_dots() {
+    fn a_path_whose_text_segments_are_neither_empty_nor_dots_holds_none_that_is_empty_or_dots() {
         const THREE_DOTS: UrlPath = DOCTORS.segment("...");
         const DOT_AND_MORE: UrlPath<(u64,)> = DOCTOR.segment(".well-known").segment("..7");
 
@@ -487,5 +489,29 @@ mod tests {
         assert!(!DOCTOR.holds_a_text_segment_that_is_empty_or_dots());
         assert!(!THREE_DOTS.holds_a_text_segment_that_is_empty_or_dots());
         assert!(!DOT_AND_MORE.holds_a_text_segment_that_is_empty_or_dots());
+    }
+
+    proptest! {
+        #[test]
+        fn a_path_holds_a_text_segment_that_is_empty_or_dots_only_when_one_of_its_texts_is_one(
+            text_or_parameter_of_each_segment in
+                prop::collection::vec(prop::option::of("[./a]{0,3}"), 0..6),
+        ) {
+            let mut path = UrlPath::ROOT;
+            for (position, text) in text_or_parameter_of_each_segment.iter().enumerate() {
+                let path_so_far: &'static UrlPath = Box::leak(Box::new(path));
+                path = path_so_far.followed_by(match text {
+                    Some(text) => UrlPathSegment::Text(text.clone().leak()),
+                    None => UrlPathSegment::Parameter { position },
+                });
+            }
+
+            prop_assert_eq!(
+                path.holds_a_text_segment_that_is_empty_or_dots(),
+                text_or_parameter_of_each_segment
+                    .iter()
+                    .any(|text| matches!(text.as_deref(), Some("" | "." | "..")))
+            );
+        }
     }
 }

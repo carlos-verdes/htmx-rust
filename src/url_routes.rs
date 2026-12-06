@@ -85,7 +85,8 @@ where
     /// let routes = UrlRoutes::new().route_get_to::<ReportsUrl>();
     /// ```
     ///
-    /// A `U` whose path holds a text segment that is empty, `.` or `..` does not compile:
+    /// A `U` whose path holds a text segment that is empty, `.` or `..` does not compile.
+    /// `cargo build`, `cargo test` and `cargo run` say so; `cargo check` does not:
     ///
     /// ```compile_fail,E0080
     /// # use axum::http::request::Parts;
