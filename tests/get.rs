@@ -123,6 +123,7 @@ a_url_type_answered_as_the_home_at!(
     UrlPath::ROOT.segment("doctors").segment("new")
 );
 a_url_type_answered_as_the_home_at!(OpeningHoursUrl, UrlPath::ROOT.segment(":opening-hours"));
+a_url_type_answered_as_the_home_at!(ThreeSpacesUrl, UrlPath::ROOT.segment("   "));
 
 struct Doctor {
     number: u64,
@@ -292,6 +293,25 @@ fn router_is_an_error_only_when_a_path_repeats_and_names_the_first_two_added() {
     let error = router.unwrap_err().to_string();
     assert!(error.contains("`get::HomeUrl` at `/`"), "{error}");
     assert!(!error.contains("SecondHomeUrl"), "{error}");
+}
+
+#[tokio::test]
+async fn a_text_segment_of_only_spaces_is_a_route_answered_at_its_escaped_text() {
+    let app = UrlRoutes::new()
+        .route_get_to::<ThreeSpacesUrl>()
+        .router()
+        .unwrap()
+        .with_state(Clinic::seaside());
+
+    assert_eq!(ThreeSpacesUrl.display().to_string(), "/%20%20%20");
+    assert_eq!(
+        answer_of_get(&app, "/%20%20%20").await.status(),
+        StatusCode::OK
+    );
+    assert_eq!(
+        answer_of_get(&app, "/").await.status(),
+        StatusCode::NOT_FOUND
+    );
 }
 
 #[tokio::test]

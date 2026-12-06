@@ -290,6 +290,20 @@ fn a_text_segment_is_escaped_as_a_parameter_is() {
 }
 
 #[test]
+fn a_parameter_of_only_spaces_is_printed_escaped_and_read_back() {
+    let url = doctor_appointment_url(7, "   ");
+
+    assert_eq!(
+        url.display().to_string(),
+        "/doctors/7/appointments/%20%20%20"
+    );
+    assert_eq!(
+        DoctorAppointmentUrl::from_path("/doctors/7/appointments/%20%20%20"),
+        Some(url)
+    );
+}
+
+#[test]
 fn a_urn_keeps_its_colons_and_its_at_sign_in_a_segment() {
     assert_eq!(
         doctor_appointment_url(7, "3@doctor:7")

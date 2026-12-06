@@ -484,11 +484,13 @@ mod tests {
     fn a_path_whose_text_segments_are_neither_empty_nor_dots_holds_none_that_is_empty_or_dots() {
         const THREE_DOTS: UrlPath = DOCTORS.segment("...");
         const DOT_AND_MORE: UrlPath<(u64,)> = DOCTOR.segment(".well-known").segment("..7");
+        const ONLY_SPACES: UrlPath = DOCTORS.segment("   ");
 
         assert!(!UrlPath::ROOT.holds_a_text_segment_that_is_empty_or_dots());
         assert!(!DOCTOR.holds_a_text_segment_that_is_empty_or_dots());
         assert!(!THREE_DOTS.holds_a_text_segment_that_is_empty_or_dots());
         assert!(!DOT_AND_MORE.holds_a_text_segment_that_is_empty_or_dots());
+        assert!(!ONLY_SPACES.holds_a_text_segment_that_is_empty_or_dots());
     }
 
     proptest! {
