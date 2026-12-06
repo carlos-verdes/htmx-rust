@@ -303,9 +303,10 @@ async fn a_text_segment_of_only_spaces_is_a_route_answered_at_its_escaped_text()
         .unwrap()
         .with_state(Clinic::seaside());
 
-    assert_eq!(ThreeSpacesUrl.display().to_string(), "/%20%20%20");
+    let printed_path = ThreeSpacesUrl.display().to_string();
+    assert_eq!(printed_path, "/%20%20%20");
     assert_eq!(
-        answer_of_get(&app, "/%20%20%20").await.status(),
+        answer_of_get(&app, &printed_path).await.status(),
         StatusCode::OK
     );
     assert_eq!(

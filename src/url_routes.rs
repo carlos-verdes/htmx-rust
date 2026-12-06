@@ -14,9 +14,7 @@ use axum::{
     routing::{self, MethodRouter},
 };
 
-use crate::{
-    Get, UrlPath, UrlPathParameters, url::path_without_a_text_segment_that_is_empty_or_dots,
-};
+use crate::{Get, UrlPathParameters, url_path::UrlPathWithoutATextSegmentThatIsEmptyOrDots};
 
 /// The routes of the URL types an app answers, from which the library builds the app's router.
 pub struct UrlRoutes<S> {
@@ -54,7 +52,7 @@ where
     where
         U: Get<State = S> + 'static,
     {
-        let path = path_without_a_text_segment_that_is_empty_or_dots::<U>();
+        let path = UrlPathWithoutATextSegmentThatIsEmptyOrDots::of::<U>();
         self.routes.push(UrlRouteGivenToAxum {
             route: UrlRoute {
                 url_type_name: type_name::<U>(),
@@ -107,7 +105,7 @@ where
 
 /// A path as axum writes one: each parameter is its position between braces, so two paths that
 /// are the same but for the types of their parameters are written the same.
-fn axum_path<Parameters>(path: &UrlPath<Parameters>) -> String {
+fn axum_path<Parameters>(path: &UrlPathWithoutATextSegmentThatIsEmptyOrDots<Parameters>) -> String {
     fmt::from_fn(|output| {
         path.write_with_each_parameter_written_by(output, &|position, output| {
             write!(output, "{{{position}}}")
@@ -118,7 +116,7 @@ fn axum_path<Parameters>(path: &UrlPath<Parameters>) -> String {
 
 /// A path as an error shows it: the name of the type of each parameter between braces.
 fn path_with_the_type_of_each_parameter<Parameters: UrlPathParameters>(
-    path: &UrlPath<Parameters>,
+    path: &UrlPathWithoutATextSegmentThatIsEmptyOrDots<Parameters>,
 ) -> String {
     fmt::from_fn(|output| {
         path.write_with_each_parameter_written_by(output, &|position, output| {
