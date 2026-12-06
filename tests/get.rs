@@ -17,6 +17,8 @@ use htmx_rust::{Answer, Get, Html, ResourceUrl, UrlPath, UrlPathParameter, UrlRo
 use proptest::prelude::*;
 use tower::ServiceExt;
 
+const NO_DOCTOR: [u64; 0] = [];
+
 #[derive(Clone)]
 struct Clinic {
     name: &'static str,
@@ -252,10 +254,7 @@ async fn get_at_a_url_answers_200_with_the_html_its_view_draws() {
         .unwrap()
         .with_state(clinic);
 
-    let response = app
-        .oneshot(Request::get("/").body(Body::empty()).unwrap())
-        .await
-        .unwrap();
+    let response = answer_of_get(&app, "/").await;
 
     assert_eq!(response.status(), StatusCode::OK);
     assert_eq!(
@@ -277,7 +276,7 @@ fn two_url_types_that_answer_get_at_one_path_are_an_error_that_names_both_and_th
 
     assert!(
         error.starts_with(&format!(
-            "two URL types answer GET at one route, which axum refuses: `get::HomeUrl` at `/` (tests/get.rs:{first_line}:"
+            "two URL types answer GET at one place, which axum refuses: `get::HomeUrl` at `/` (tests/get.rs:{first_line}:"
         )),
         "{error}"
     );
@@ -313,13 +312,14 @@ async fn a_text_segment_that_starts_with_a_colon_is_answered_at_that_text() {
         .unwrap()
         .with_state(Clinic::seaside());
 
-    let answer_at = async |path: &str| {
-        let request = Request::get(path).body(Body::empty()).unwrap();
-        app.clone().oneshot(request).await.unwrap().status()
-    };
-
-    assert_eq!(answer_at("/:opening-hours").await, StatusCode::OK);
-    assert_eq!(answer_at("/doctors").await, StatusCode::NOT_FOUND);
+    assert_eq!(
+        answer_of_get(&app, "/:opening-hours").await.status(),
+        StatusCode::OK
+    );
+    assert_eq!(
+        answer_of_get(&app, "/doctors").await.status(),
+        StatusCode::NOT_FOUND
+    );
 }
 
 fn error_of_routing_only<U>() -> String
@@ -386,7 +386,7 @@ async fn another_spelling_of_a_url_answers_308_to_the_one_it_prints_and_calls_no
         );
         assert_eq!(location(&response), "/doctors/7", "{another_spelling}");
     }
-    assert_eq!(clinic.doctors_asked_for(), [0_u64; 0]);
+    assert_eq!(clinic.doctors_asked_for(), NO_DOCTOR);
 }
 
 #[tokio::test]
@@ -414,7 +414,7 @@ async fn a_path_that_does_not_read_as_a_url_of_its_route_answers_404_and_calls_n
 
         assert_eq!(response.status(), StatusCode::NOT_FOUND, "{path}");
     }
-    assert_eq!(clinic.doctors_asked_for(), [0_u64; 0]);
+    assert_eq!(clinic.doctors_asked_for(), NO_DOCTOR);
 }
 
 #[test]
@@ -428,13 +428,13 @@ fn two_url_types_with_a_parameter_at_one_place_are_an_error_that_names_both_and_
 
     assert!(
         error.starts_with(&format!(
-            "two URL types answer GET at one route, which axum refuses: `get::DoctorUrl` at `/doctors/{{0}}` (tests/get.rs:{first_line}:"
+            "two URL types answer GET at one place, which axum refuses: `get::DoctorUrl` at `/doctors/{{u64}}` (tests/get.rs:{first_line}:"
         )),
         "{error}"
     );
     assert!(
         error.contains(&format!(
-            " and `get::SurgeonUrl` at `/doctors/{{0}}` (tests/get.rs:{second_line}:"
+            " and `get::SurgeonUrl` at `/doctors/{{u64}}` (tests/get.rs:{second_line}:"
         )),
         "{error}"
     );
@@ -450,11 +450,11 @@ async fn a_path_axum_routes_to_no_url_type_answers_the_404_of_axum_though_it_rea
 
         assert_eq!(response.status(), StatusCode::NOT_FOUND, "{path}");
     }
-    assert_eq!(clinic.doctors_asked_for(), [0_u64; 0]);
+    assert_eq!(clinic.doctors_asked_for(), NO_DOCTOR);
 }
 
 #[tokio::test]
-async fn another_spelling_of_a_url_that_fails_to_print_answers_500_and_calls_no_use_case() {
+async fn a_url_whose_parameter_fails_to_print_answers_500_and_calls_no_use_case() {
     let clinic = Clinic::seaside();
     let app = UrlRoutes::new()
         .route_get_to::<DoctorWhoseUrnFailsToPrintUrl>()
@@ -465,7 +465,7 @@ async fn another_spelling_of_a_url_that_fails_to_print_answers_500_and_calls_no_
     let response = answer_of_get(&app, "/doctors-whose-urn-fails-to-print/7").await;
 
     assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
-    assert_eq!(clinic.doctors_asked_for(), [0_u64; 0]);
+    assert_eq!(clinic.doctors_asked_for(), NO_DOCTOR);
 }
 
 #[tokio::test]
@@ -524,7 +524,7 @@ proptest! {
 
         prop_assert_eq!(response.status(), StatusCode::PERMANENT_REDIRECT);
         prop_assert_eq!(location(&response), &printed_url);
-        prop_assert_eq!(clinic.doctors_asked_for(), [0_u64; 0]);
+        prop_assert_eq!(clinic.doctors_asked_for(), NO_DOCTOR);
         let response = runtime.block_on(answer_of_get(&app, &printed_url));
         prop_assert_eq!(response.status(), StatusCode::OK);
         prop_assert_eq!(clinic.doctors_asked_for(), [doctor]);

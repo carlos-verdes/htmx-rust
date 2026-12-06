@@ -26,7 +26,7 @@ URLs belong to resources. A resource is located: it always gives its canonical U
 - **A macro that checks the path**: a macro may come later as a shorter way to write a URL type, not as what makes it correct.
 - **A standard URL type that every URL type converts into**: `url::Url` holds only absolute URLs, and a URL type knows no scheme and no host; `http::Uri` is built from text and checked while the app runs, once for every link printed.
 - **The app adds each URL type to its own router**, with `Router::route`: the path is written a second time, and axum panics when two routes are at one place.
-- **A rule of the library for which of two routes answers**, such as the first one added: the library should only make sure it answers the requests it is meant to answer, and a rule of its own would contradict the framework under it, or the next one it is used with.
+- **A rule of the library for two routes that one request reaches**, such as the first one added answers, or the two are an error: the library should only make sure it answers the requests it is meant to answer, and a rule of its own would contradict the framework under it, or the next one it is used with.
 - **Another spelling answered as the printed one, with `200`**: one page at two addresses, and nothing tells whoever wrote the link which one is right.
 - **Another spelling answered `404`**: a link written by hand gets no hint of the right one. A switch for it may come when an app needs it.
 - **URLs that nest**: the hierarchy of a path is syntax for relative references (RFC 3986) and says nothing about resources. Which view is drawn inside which is said by a link ([ADR 8](0008-the-library-draws-views-inside-one-another.md)).

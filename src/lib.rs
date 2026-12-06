@@ -13,5 +13,5 @@ pub use get::Get;
 pub use html::Html;
 pub use url::ResourceUrl;
 pub use url_path::{UrlPath, UrlPathParameter, UrlPathParameters};
-pub use url_routes::{TextSegmentRefused, UrlRouteRepeated, UrlRoutes, UrlRoutesError};
+pub use url_routes::{TextSegmentRefused, UrlRoutes, UrlRoutesAtOnePlace, UrlRoutesError};
 pub use view::View;

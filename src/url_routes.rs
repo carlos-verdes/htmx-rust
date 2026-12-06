@@ -14,21 +14,27 @@ use axum::{
     routing::{self, MethodRouter},
 };
 
-use crate::{Get, UrlPath};
+use crate::{Get, UrlPath, UrlPathParameters};
 
 /// The routes of the URL types an app answers, from which the library builds the app's router.
 pub struct UrlRoutes<S> {
-    routes: Vec<(UrlRoute, MethodRouter<S>)>,
+    routes: Vec<UrlRouteGivenToAxum<S>>,
     first_text_segment_refused: Option<TextSegmentRefused>,
 }
 
-/// A URL type the app answers: its path as axum writes a route, and the line of the app that
-/// added it.
+/// A URL type the app answers: its path, with the type of each parameter where the parameter
+/// goes, and the line of the app that added it.
 #[derive(Debug, Clone)]
 struct UrlRoute {
     url_type_name: &'static str,
-    axum_route: String,
+    path: String,
     source_location: &'static Location<'static>,
+}
+
+struct UrlRouteGivenToAxum<S> {
+    route: UrlRoute,
+    axum_path: String,
+    method_router: MethodRouter<S>,
 }
 
 impl<S> UrlRoutes<S>
@@ -44,9 +50,7 @@ where
 
     /// GET at a URL of `U` is answered by the controller and the presenter of `U`.
     ///
-    /// The library decides neither precedence nor exclusivity between routes: axum does. A
-    /// text beside a parameter, such as `/doctors/new` and `/doctors/{doctor}`, are two routes,
-    /// and axum says which one answers `/doctors/new`.
+    /// Which route answers a request that two could is axum's to say, not the library's.
     #[track_caller]
     pub fn route_get_to<U>(mut self) -> Self
     where
@@ -54,7 +58,7 @@ where
     {
         let route = UrlRoute {
             url_type_name: type_name::<U>(),
-            axum_route: axum_route(&U::PATH),
+            path: path_with_the_type_of_each_parameter(&U::PATH),
             source_location: Location::caller(),
         };
         if let Some(text_segment) = U::PATH.text_segment_that_is_empty_or_dots() {
@@ -64,7 +68,11 @@ where
                     text_segment,
                 });
         }
-        self.routes.push((route, routing::get(answer_get::<U>)));
+        self.routes.push(UrlRouteGivenToAxum {
+            route,
+            axum_path: axum_path(&U::PATH),
+            method_router: routing::get(answer_get::<U>),
+        });
         self
     }
 
@@ -77,19 +85,24 @@ where
             return Err(UrlRoutesError::TextSegmentRefused(text_segment_refused));
         }
         let mut router = Router::new().without_v07_checks();
-        let mut routed = Vec::<UrlRoute>::new();
-        for (route, method_router) in self.routes {
-            if let Some(first) = routed
+        let mut routed = Vec::<(String, UrlRoute)>::new();
+        for UrlRouteGivenToAxum {
+            route,
+            axum_path,
+            method_router,
+        } in self.routes
+        {
+            if let Some((_, first)) = routed
                 .iter()
-                .find(|earlier| earlier.axum_route == route.axum_route)
+                .find(|(earlier_axum_path, _)| *earlier_axum_path == axum_path)
             {
-                return Err(UrlRoutesError::UrlRouteRepeated(UrlRouteRepeated {
+                return Err(UrlRoutesError::UrlRoutesAtOnePlace(UrlRoutesAtOnePlace {
                     first: first.clone(),
                     second: route,
                 }));
             }
-            router = router.route(&route.axum_route, method_router);
-            routed.push(route);
+            router = router.route(&axum_path, method_router);
+            routed.push((axum_path, route));
         }
         Ok(router)
     }
@@ -104,12 +117,26 @@ where
     }
 }
 
-/// A path as axum writes a route: each parameter is its position between braces, so two paths
-/// with a parameter at the same place give the same route.
-fn axum_route<Parameters>(path: &UrlPath<Parameters>) -> String {
+/// A path as axum writes one: each parameter is its position between braces, so two paths that
+/// are the same but for the types of their parameters are written the same.
+fn axum_path<Parameters>(path: &UrlPath<Parameters>) -> String {
     fmt::from_fn(|output| {
         path.write_with_each_parameter_written_by(output, &|position, output| {
             write!(output, "{{{position}}}")
+        })
+    })
+    .to_string()
+}
+
+/// A path as an error shows it: the name of the type of each parameter between braces.
+fn path_with_the_type_of_each_parameter<Parameters: UrlPathParameters>(
+    path: &UrlPath<Parameters>,
+) -> String {
+    fmt::from_fn(|output| {
+        path.write_with_each_parameter_written_by(output, &|position, output| {
+            output.write_char('{')?;
+            Parameters::write_type_name_of_parameter_at(position, output)?;
+            output.write_char('}')
         })
     })
     .to_string()
@@ -152,14 +179,16 @@ fn url_or_answer_before_the_controller<U: Get>(request: &Parts) -> ControlFlow<R
 /// Why the routes an app added cannot be one router.
 #[derive(Debug)]
 pub enum UrlRoutesError {
-    UrlRouteRepeated(UrlRouteRepeated),
+    UrlRoutesAtOnePlace(UrlRoutesAtOnePlace),
     TextSegmentRefused(TextSegmentRefused),
 }
 
 impl fmt::Display for UrlRoutesError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::UrlRouteRepeated(url_route_repeated) => url_route_repeated.fmt(formatter),
+            Self::UrlRoutesAtOnePlace(url_routes_at_one_place) => {
+                url_routes_at_one_place.fmt(formatter)
+            }
             Self::TextSegmentRefused(text_segment_refused) => text_segment_refused.fmt(formatter),
         }
     }
@@ -187,19 +216,19 @@ impl fmt::Display for TextSegmentRefused {
 
 impl Error for TextSegmentRefused {}
 
-/// Two URL types give axum the same route for GET, which axum refuses: their paths are the
-/// same but for the types of their parameters.
+/// Two routes answer GET at one place, which axum refuses: their paths are the same but for
+/// the types of their parameters.
 #[derive(Debug)]
-pub struct UrlRouteRepeated {
+pub struct UrlRoutesAtOnePlace {
     first: UrlRoute,
     second: UrlRoute,
 }
 
-impl fmt::Display for UrlRouteRepeated {
+impl fmt::Display for UrlRoutesAtOnePlace {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
             formatter,
-            "two URL types answer GET at one route, which axum refuses: {} and {}",
+            "two URL types answer GET at one place, which axum refuses: {} and {}",
             self.first, self.second
         )
     }
@@ -210,9 +239,9 @@ impl fmt::Display for UrlRoute {
         write!(
             formatter,
             "`{}` at `{}` ({})",
-            self.url_type_name, self.axum_route, self.source_location
+            self.url_type_name, self.path, self.source_location
         )
     }
 }
 
-impl Error for UrlRouteRepeated {}
+impl Error for UrlRoutesAtOnePlace {}

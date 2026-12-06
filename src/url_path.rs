@@ -1,4 +1,5 @@
 use std::{
+    any::type_name,
     borrow::Cow,
     fmt::{self, Display, Write},
     marker::PhantomData,
@@ -339,6 +340,9 @@ pub trait UrlPathParameters: sealed::Sealed + Sized + 'static {
         position: usize,
         output: &mut impl Write,
     ) -> fmt::Result;
+
+    /// Writes the name of the type of the parameter at `position`, counted from the first.
+    fn write_type_name_of_parameter_at(position: usize, output: &mut impl Write) -> fmt::Result;
 }
 
 mod sealed {
@@ -357,6 +361,10 @@ impl UrlPathParameters for () {
     }
 
     fn write_parameter_at((): &(), _: usize, _: &mut impl Write) -> fmt::Result {
+        Ok(())
+    }
+
+    fn write_type_name_of_parameter_at(_: usize, _: &mut impl Write) -> fmt::Result {
         Ok(())
     }
 }
@@ -417,6 +425,19 @@ macro_rules! a_url_path_takes_up_to_these_parameters {
                 })*
                 if position == $last_position {
                     return write!(output, "{}", $last.url_path_segment());
+                }
+                Ok(())
+            }
+
+            fn write_type_name_of_parameter_at(
+                position: usize,
+                output: &mut impl Write,
+            ) -> fmt::Result {
+                $(if position == $position {
+                    return output.write_str(type_name::<$before>());
+                })*
+                if position == $last_position {
+                    return output.write_str(type_name::<$last>());
                 }
                 Ok(())
             }
