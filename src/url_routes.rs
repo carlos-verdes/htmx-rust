@@ -162,7 +162,7 @@ fn url_or_answer_before_the_controller<U: Get>(request: &Parts) -> ControlFlow<R
     let Some(url) = U::from_path(path) else {
         return ControlFlow::Break(StatusCode::NOT_FOUND.into_response());
     };
-    if url.is_printed_as(path) {
+    if url.prints_exactly(path) {
         return ControlFlow::Continue(url);
     }
     let mut printed_url = String::new();

@@ -405,11 +405,11 @@ proptest! {
 }
 
 #[test]
-fn a_url_is_printed_as_the_text_it_prints_and_as_no_other_spelling_that_reads_as_it() {
+fn a_url_prints_exactly_its_own_text_and_no_other_spelling_that_reads_as_it() {
     let url = doctor_appointment_url(7, "a/b");
 
-    assert!(url.is_printed_as("/doctors/7/appointments/a%2Fb"));
-    assert!(HomeUrl.is_printed_as("/"));
+    assert!(url.prints_exactly("/doctors/7/appointments/a%2Fb"));
+    assert!(HomeUrl.prints_exactly("/"));
 
     for another_spelling in [
         "/doctors/007/appointments/a%2Fb",
@@ -422,13 +422,13 @@ fn a_url_is_printed_as_the_text_it_prints_and_as_no_other_spelling_that_reads_as
             Some(&url),
             "{another_spelling}"
         );
-        assert!(!url.is_printed_as(another_spelling), "{another_spelling}");
+        assert!(!url.prints_exactly(another_spelling), "{another_spelling}");
     }
 }
 
 proptest! {
     #[test]
-    fn a_url_is_printed_as_a_text_only_when_it_prints_that_text(
+    fn a_url_prints_exactly_a_text_only_when_that_text_equals_what_it_displays(
         doctor in any::<u64>(),
         appointment in a_text_of_a_parameter(),
         any_text in ".*",
@@ -441,7 +441,7 @@ proptest! {
         let printed_and_more = format!("{printed}{text_added}");
 
         for text in [&printed, &printed_cut_short, &printed_and_more, &any_text] {
-            prop_assert_eq!(url.is_printed_as(text), *text == printed, "{}", text);
+            prop_assert_eq!(url.prints_exactly(text), *text == printed, "{}", text);
         }
     }
 }

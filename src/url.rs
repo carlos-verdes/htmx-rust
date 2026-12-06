@@ -91,9 +91,9 @@ pub trait ResourceUrl: Sized {
         UrlText(self)
     }
 
-    /// Whether `path` is the text this URL prints, and not another spelling that reads as it,
-    /// such as `/doctors/007` for `/doctors/7`.
-    fn is_printed_as(&self, path: &str) -> bool {
+    /// Whether this URL prints `path`, character for character: the doctor's URL that prints
+    /// `/doctors/7` does not print `/doctors/007`, which reads as the same URL.
+    fn prints_exactly(&self, path: &str) -> bool {
         let mut path_not_yet_printed = PathNotYetPrinted(path);
         write!(path_not_yet_printed, "{}", self.display()).is_ok()
             && path_not_yet_printed.0.is_empty()
