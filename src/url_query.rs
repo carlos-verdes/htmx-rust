@@ -5,7 +5,13 @@ use std::{
 
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
 
-use crate::url_parameter::{PositionAmongTheParameters, PrintsAParameter, TextWritten};
+use crate::{
+    const_list::ConstList,
+    url_parameter::{PositionAmongTheParameters, PrintsAParameter, TextWritten},
+};
+
+/// The query parameters of a pattern that has at least one, in the order they are added.
+pub(crate) type NamedQueryParameters = ConstList<NamedQueryParameter>;
 
 /// A parameter a URL writes in its query: the name it is written with, and its position among
 /// the parameters of its URL type.

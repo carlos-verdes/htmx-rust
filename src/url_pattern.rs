@@ -11,9 +11,10 @@ use crate::{
         UrlParameterOrOptionOfOne, UrlParameters, WrittenParameter, sealed,
     },
     url_path_segment::{
-        PrintedSegment, UrlPathSegment, is_empty_or_dots, text_written_as, unescaped,
+        PrintedSegment, UrlPathSegment, UrlPathSegments, is_empty_or_dots, text_written_as,
+        unescaped,
     },
-    url_query::{NamedQueryParameter, PrintedQuery, text_written_for},
+    url_query::{NamedQueryParameter, NamedQueryParameters, PrintedQuery, text_written_for},
 };
 
 /// The pattern of the URLs of a [`ResourceUrl`](crate::ResourceUrl): the segments of their path
@@ -30,8 +31,8 @@ use crate::{
 ///     .query_parameter::<Option<String>>("name");
 /// ```
 pub struct UrlPattern<Parameters = ()> {
-    segments: Option<ConstList<UrlPathSegment>>,
-    query_parameters: Option<ConstList<NamedQueryParameter>>,
+    segments: Option<UrlPathSegments>,
+    query_parameters: Option<NamedQueryParameters>,
     parameters: PhantomData<fn() -> Parameters>,
 }
 
@@ -61,31 +62,6 @@ impl<Parameters> fmt::Debug for UrlPattern<Parameters> {
     }
 }
 
-/// A list of at least one item that a `const` can build, which a `Vec` cannot be: its last
-/// item, and the list of the items added before it. A pattern holds its segments in one and its
-/// query parameters in another.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct ConstList<Item: 'static> {
-    pub(crate) last: Item,
-    pub(crate) before: Option<&'static ConstList<Item>>,
-}
-
-impl<Item: Copy> ConstList<Item> {
-    fn last_first(self) -> impl Iterator<Item = Item> {
-        std::iter::successors(Some(self), |list| list.before.copied()).map(|list| list.last)
-    }
-
-    fn write_each_in_the_order_added(
-        &self,
-        write: &mut impl FnMut(Item) -> fmt::Result,
-    ) -> fmt::Result {
-        if let Some(before) = self.before {
-            before.write_each_in_the_order_added(write)?;
-        }
-        write(self.last)
-    }
-}
-
 impl UrlPattern {
     /// The pattern of the URL `/`.
     pub const ROOT: Self = Self {
@@ -110,7 +86,7 @@ impl<Parameters: 'static> UrlPattern<Parameters> {
         last: UrlPathSegment,
     ) -> UrlPattern<ParametersAfter> {
         UrlPattern {
-            segments: Some(ConstList {
+            segments: Some(UrlPathSegments {
                 last,
                 before: self.segments.as_ref(),
             }),
@@ -125,7 +101,7 @@ impl<Parameters: 'static> UrlPattern<Parameters> {
     ) -> UrlPattern<ParametersAfter> {
         UrlPattern {
             segments: self.segments,
-            query_parameters: Some(ConstList {
+            query_parameters: Some(NamedQueryParameters {
                 last,
                 before: self.query_parameters.as_ref(),
             }),
@@ -137,7 +113,7 @@ impl<Parameters: 'static> UrlPattern<Parameters> {
 impl<Parameters> UrlPattern<Parameters> {
     const fn holds_a_text_segment_that_is_empty_or_dots(&self) -> bool {
         let mut segments_not_yet_looked_at = self.segments.as_ref();
-        while let Some(ConstList { last, before }) = segments_not_yet_looked_at {
+        while let Some(UrlPathSegments { last, before }) = segments_not_yet_looked_at {
             if let UrlPathSegment::Text(text) = last
                 && is_empty_or_dots(text)
             {
@@ -156,10 +132,10 @@ impl<Parameters> UrlPattern<Parameters> {
     }
 }
 
-impl ConstList<NamedQueryParameter> {
+impl NamedQueryParameters {
     const fn hold_two_of_one_name(&self) -> bool {
         let mut parameters_not_yet_looked_at = Some(self);
-        while let Some(ConstList { last, before }) = parameters_not_yet_looked_at {
+        while let Some(NamedQueryParameters { last, before }) = parameters_not_yet_looked_at {
             let mut parameters_before = *before;
             while let Some(earlier) = parameters_before {
                 if are_the_same_text(last.name, earlier.last.name) {
@@ -229,7 +205,8 @@ impl<Parameters: UrlParameters> UrlPatternTheCompilerAccepts<Parameters> {
     ) -> Option<impl Iterator<Item = WrittenParameter<'path>>> {
         let written_segments = path.strip_prefix('/')?;
         let segments = self.0.segments;
-        let segments_last_first = move || segments.into_iter().flat_map(ConstList::last_first);
+        let segments_last_first =
+            move || segments.into_iter().flat_map(UrlPathSegments::last_first);
         let written_last_first = move || {
             Some(written_segments)
                 .filter(|written| segments.is_some() || !written.is_empty())
@@ -267,7 +244,7 @@ impl<Parameters: UrlParameters> UrlPatternTheCompilerAccepts<Parameters> {
         self.0
             .query_parameters
             .into_iter()
-            .flat_map(ConstList::last_first)
+            .flat_map(NamedQueryParameters::last_first)
             .map(
                 move |NamedQueryParameter { name, position }| WrittenParameter {
                     position,

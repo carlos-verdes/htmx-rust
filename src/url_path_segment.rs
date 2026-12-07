@@ -5,7 +5,13 @@ use std::{
 
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
 
-use crate::url_parameter::{PositionAmongTheParameters, PrintsAParameter, TextWritten};
+use crate::{
+    const_list::ConstList,
+    url_parameter::{PositionAmongTheParameters, PrintsAParameter, TextWritten},
+};
+
+/// The segments of the path of a pattern that has at least one, in the order they are added.
+pub(crate) type UrlPathSegments = ConstList<UrlPathSegment>;
 
 /// A segment of the path of a pattern: a text every URL of the type writes, or a parameter.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
