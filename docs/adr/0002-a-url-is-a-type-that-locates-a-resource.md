@@ -14,7 +14,7 @@ The library decides neither precedence nor exclusivity between routes: the web f
 
 A URL has one spelling, the one its type prints. A request that reaches a URL type with a path that reads as a URL of it and is written another way, such as `/doctors/007`, is answered `308` to the printed one by the library, before the controller; one whose path does not read as a URL of it is answered `404`. Which requests reach a URL type is the framework's matching: axum compares a text segment as it is written, so `/%64octors/7` reads as a doctor's URL and still gets axum's own `404`. Whether a path is a URL of a type, and whether it is the spelling that URL prints, are answered by the URL type alone, with no web server.
 
-URLs belong to resources. A resource is located: it always gives its canonical URL, the preferred one among those it is found at, and it gives its related URLs, each with a relation (`next`, `cancel`), only when its state allows them. `self` is the URL of the request, which a resource cannot know. What a use case returns at a URL is a `Resource`, the trait that gives the canonical URL, or the app does not compile.
+URLs belong to resources. A resource is located: it always gives its canonical URL, the preferred one among those it is found at, and it gives its related URLs, each with a relation (`next`, `cancel`), only when its state allows them. `self` is the URL of the request, which a resource cannot know. What a use case returns on success is a `Resource`, the trait that gives the canonical URL, or the app does not compile.
 
 How the URLs of a resource are shown is presentation: the view draws them (`<a href>`), and the library adds nothing about them to an answer.
 
