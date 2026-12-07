@@ -26,6 +26,14 @@ _Avoid_: Model, data, props
 The preferred one among the URLs a resource is found at, given by the resource.
 _Avoid_: Self (the URL of the request), permalink
 
+**Related URL**:
+A URL a resource gives beside its canonical one, only when its state allows it: the next page of what a search found, the doctor of an appointment.
+_Avoid_: Link (what a view draws from a URL), action
+
+**Relation**:
+What a related URL is to the resource that gives it, such as `next` or `up`. It is a type.
+_Avoid_: Rel, link type
+
 **Route**:
 What an app gives the library for each URL type it answers: the type, at its path, with what answers each method there.
 _Avoid_: Mapping, binding, registration
