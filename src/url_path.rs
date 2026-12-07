@@ -7,9 +7,7 @@ use std::{
 
 use crate::{
     ResourceUrl,
-    url_query::{
-        PrintedQuery, TextWritten, UrlQueryParameterName, UrlQueryParameterNames, text_written_for,
-    },
+    url_query::{NamedQueryParameter, PrintedQuery, TextWritten, text_written_for},
 };
 
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
@@ -28,8 +26,8 @@ use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_decode_str, utf8_perc
 ///     .query_parameter::<Option<String>>("name");
 /// ```
 pub struct UrlPath<Parameters = ()> {
-    segments: Option<UrlPathSegments>,
-    query_parameter_names: Option<UrlQueryParameterNames>,
+    segments: Option<UrlPieces<UrlPathSegment>>,
+    query_parameters: Option<UrlPieces<NamedQueryParameter>>,
     parameters: PhantomData<fn() -> Parameters>,
 }
 
@@ -43,7 +41,7 @@ impl<Parameters> Copy for UrlPath<Parameters> {}
 
 impl<Parameters> PartialEq for UrlPath<Parameters> {
     fn eq(&self, other: &Self) -> bool {
-        self.segments == other.segments && self.query_parameter_names == other.query_parameter_names
+        self.segments == other.segments && self.query_parameters == other.query_parameters
     }
 }
 
@@ -54,16 +52,33 @@ impl<Parameters> fmt::Debug for UrlPath<Parameters> {
         formatter
             .debug_struct("UrlPath")
             .field("segments", &self.segments)
-            .field("query_parameter_names", &self.query_parameter_names)
+            .field("query_parameters", &self.query_parameters)
             .finish()
     }
 }
 
-/// The segments of a path that has at least one: the last, and the ones before it.
+/// The pieces of one kind that a path holds, when it holds at least one: the last added, and
+/// the ones added before it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct UrlPathSegments {
-    last: UrlPathSegment,
-    before: Option<&'static UrlPathSegments>,
+pub(crate) struct UrlPieces<Piece: 'static> {
+    pub(crate) last: Piece,
+    pub(crate) before: Option<&'static UrlPieces<Piece>>,
+}
+
+impl<Piece: Copy> UrlPieces<Piece> {
+    fn last_first(self) -> impl Iterator<Item = Piece> {
+        std::iter::successors(Some(self), |pieces| pieces.before.copied()).map(|pieces| pieces.last)
+    }
+
+    fn write_each_in_the_order_added(
+        &self,
+        write: &mut impl FnMut(Piece) -> fmt::Result,
+    ) -> fmt::Result {
+        if let Some(before) = self.before {
+            before.write_each_in_the_order_added(write)?;
+        }
+        write(self.last)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -76,7 +91,7 @@ impl UrlPath {
     /// The path `/`.
     pub const ROOT: Self = Self {
         segments: None,
-        query_parameter_names: None,
+        query_parameters: None,
         parameters: PhantomData,
     };
 }
@@ -96,24 +111,24 @@ impl<Parameters: 'static> UrlPath<Parameters> {
         last: UrlPathSegment,
     ) -> UrlPath<ParametersAfter> {
         UrlPath {
-            segments: Some(UrlPathSegments {
+            segments: Some(UrlPieces {
                 last,
                 before: self.segments.as_ref(),
             }),
-            query_parameter_names: self.query_parameter_names,
+            query_parameters: self.query_parameters,
             parameters: PhantomData,
         }
     }
 
     const fn with_query_parameter<ParametersAfter>(
         &'static self,
-        last: UrlQueryParameterName,
+        last: NamedQueryParameter,
     ) -> UrlPath<ParametersAfter> {
         UrlPath {
             segments: self.segments,
-            query_parameter_names: Some(UrlQueryParameterNames {
+            query_parameters: Some(UrlPieces {
                 last,
-                before: self.query_parameter_names.as_ref(),
+                before: self.query_parameters.as_ref(),
             }),
             parameters: PhantomData,
         }
@@ -123,7 +138,7 @@ impl<Parameters: 'static> UrlPath<Parameters> {
 impl<Parameters> UrlPath<Parameters> {
     const fn holds_a_text_segment_that_is_empty_or_dots(&self) -> bool {
         let mut segments_not_yet_looked_at = self.segments.as_ref();
-        while let Some(UrlPathSegments { last, before }) = segments_not_yet_looked_at {
+        while let Some(UrlPieces { last, before }) = segments_not_yet_looked_at {
             if let UrlPathSegment::Text(text) = last
                 && is_empty_or_dots(text)
             {
@@ -135,8 +150,8 @@ impl<Parameters> UrlPath<Parameters> {
     }
 
     const fn holds_two_query_parameters_of_one_name(&self) -> bool {
-        match &self.query_parameter_names {
-            Some(names) => names.holds_two_of_one_name(),
+        match &self.query_parameters {
+            Some(query_parameters) => query_parameters.hold_two_of_one_name(),
             None => false,
         }
     }
@@ -193,36 +208,34 @@ impl<Parameters: UrlParameters> UrlPathTheCompilerAccepts<Parameters> {
                 .last_first()
                 .zip(written_segments.rsplit('/'))
                 .filter_map(|(segment, written_segment)| match segment {
-                    UrlPathSegment::Parameter { position } => Some(
-                        text_of_a_parameter_in(written_segment).map(|text| WrittenParameter {
-                            position,
-                            text: Some(text),
-                        }),
-                    ),
+                    UrlPathSegment::Parameter { position } => Some(WrittenParameter {
+                        position,
+                        text: text_written_as(written_segment),
+                    }),
                     UrlPathSegment::Text(_) => None,
                 })
                 .chain(written_query_parameters),
         )
     }
 
-    /// What `query` writes for each query parameter of this path, or nothing in the place of
-    /// one it writes as no URL does.
+    /// What `query` writes for each query parameter of this path.
     fn written_query_parameters<'query>(
         &self,
         query: Option<&'query str>,
-    ) -> impl Iterator<Item = Option<WrittenParameter<'query>>> {
+    ) -> impl Iterator<Item = WrittenParameter<'query>> {
         self.0
-            .query_parameter_names
+            .query_parameters
             .into_iter()
-            .flat_map(UrlQueryParameterNames::last_first)
-            .map(move |UrlQueryParameterName { name, position }| {
-                let text = match query.map(|query| text_written_for(name, query)) {
-                    None | Some(TextWritten::Never) => None,
-                    Some(TextWritten::Once(text)) => Some(text),
-                    Some(TextWritten::AsNoUrlWritesIt) => return None,
-                };
-                Some(WrittenParameter { position, text })
-            })
+            .flat_map(UrlPieces::last_first)
+            .map(
+                move |NamedQueryParameter { name, position }| WrittenParameter {
+                    position,
+                    text: match query {
+                        Some(query) => text_written_for(name, query),
+                        None => TextWritten::Never,
+                    },
+                },
+            )
     }
 
     /// Writes this path with each parameter in its place, and its query after it.
@@ -232,12 +245,12 @@ impl<Parameters: UrlParameters> UrlPathTheCompilerAccepts<Parameters> {
         output: &mut fmt::Formatter<'_>,
     ) -> fmt::Result {
         self.write_without_its_query(parameters, output)?;
-        let Some(query_parameter_names) = self.0.query_parameter_names else {
+        let Some(query_parameters) = self.0.query_parameters else {
             return Ok(());
         };
         let mut query = PrintedQuery::new(output);
-        query_parameter_names.write_each_in_the_order_added(
-            &mut |UrlQueryParameterName { name, position }| {
+        query_parameters.write_each_in_the_order_added(
+            &mut |NamedQueryParameter { name, position }| {
                 Parameters::write_parameter_at(parameters, position, query.parameter(name))
             },
         )
@@ -263,32 +276,16 @@ impl<Parameters> UrlPathTheCompilerAccepts<Parameters> {
         output: &mut fmt::Formatter<'_>,
         write_parameter_at: &impl Fn(usize, &mut fmt::Formatter<'_>) -> fmt::Result,
     ) -> fmt::Result {
-        match &self.0.segments {
-            Some(segments) => segments.write(output, write_parameter_at),
-            None => output.write_char('/'),
-        }
-    }
-}
-
-impl UrlPathSegments {
-    fn last_first(self) -> impl Iterator<Item = UrlPathSegment> {
-        std::iter::successors(Some(self), |segments| segments.before.copied())
-            .map(|segments| segments.last)
-    }
-
-    fn write(
-        &self,
-        output: &mut fmt::Formatter<'_>,
-        write_parameter_at: &impl Fn(usize, &mut fmt::Formatter<'_>) -> fmt::Result,
-    ) -> fmt::Result {
-        if let Some(before) = self.before {
-            before.write(output, write_parameter_at)?;
-        }
-        output.write_char('/')?;
-        match self.last {
-            UrlPathSegment::Text(text) => PrintedSegment::new(output).print(Some(text)),
-            UrlPathSegment::Parameter { position } => write_parameter_at(position, output),
-        }
+        let Some(segments) = &self.0.segments else {
+            return output.write_char('/');
+        };
+        segments.write_each_in_the_order_added(&mut |segment| {
+            output.write_char('/')?;
+            match segment {
+                UrlPathSegment::Text(text) => PrintedSegment::new(output).print(Some(text)),
+                UrlPathSegment::Parameter { position } => write_parameter_at(position, output),
+            }
+        })
     }
 }
 
@@ -423,9 +420,9 @@ impl UrlParameter for String {
     }
 }
 
-/// The type of a parameter of the query of a URL: a [`UrlParameter`], which every URL of the
-/// type writes once, or an `Option` of one, which a URL may leave out. Only the library
-/// implements it.
+/// The type of a parameter a URL type holds: a [`UrlParameter`], which every URL of the type
+/// writes once, or an `Option` of one, which a URL may leave out of its query. Only the
+/// library implements it.
 ///
 /// A segment of a path is always written, so an `Option` is the type of no parameter of a
 /// segment:
@@ -435,38 +432,43 @@ impl UrlParameter for String {
 /// const DOCTOR: UrlPath<(Option<u64>,)> =
 ///     UrlPath::ROOT.segment("doctors").parameter::<Option<u64>>();
 /// ```
-pub trait UrlQueryParameter: sealed::QueryParameter + Sized + 'static {
-    /// The parameter of a URL that writes `text` for it, or that writes nothing for it.
-    fn from_url_text_or_nothing(text: Option<&str>) -> Option<Self>;
+pub trait UrlParameterOrOptionOfOne: sealed::ParameterOrOptionOfOne + Sized + 'static {
+    /// The parameter of a URL of a request that writes `text` for it.
+    fn from_text_written(text: TextWritten<'_>) -> Option<Self>;
 
     /// What a URL writes for this parameter, or nothing when it leaves the parameter out.
-    fn url_text_or_nothing(&self) -> Option<impl Display>;
+    fn text_to_write(&self) -> Option<impl Display>;
 }
 
-impl<Parameter: UrlParameter> sealed::QueryParameter for Parameter {}
+impl<Parameter: UrlParameter> sealed::ParameterOrOptionOfOne for Parameter {}
 
-impl<Parameter: UrlParameter> UrlQueryParameter for Parameter {
-    fn from_url_text_or_nothing(text: Option<&str>) -> Option<Self> {
-        Parameter::from_url_text(text?)
+impl<Parameter: UrlParameter> UrlParameterOrOptionOfOne for Parameter {
+    fn from_text_written(text: TextWritten<'_>) -> Option<Self> {
+        match text {
+            TextWritten::Once(text) => Parameter::from_url_text(&text),
+            TextWritten::Never | TextWritten::AsNoUrlWritesIt => None,
+        }
     }
 
-    fn url_text_or_nothing(&self) -> Option<impl Display> {
+    fn text_to_write(&self) -> Option<impl Display> {
         Some(self.url_text())
     }
 }
 
-impl<Parameter: UrlParameter> sealed::QueryParameter for Option<Parameter> {}
+impl<Parameter: UrlParameter> sealed::ParameterOrOptionOfOne for Option<Parameter> {}
 
 /// An empty text reads as a parameter left out: it is what a form sends for an empty field.
-impl<Parameter: UrlParameter> UrlQueryParameter for Option<Parameter> {
-    fn from_url_text_or_nothing(text: Option<&str>) -> Option<Self> {
+impl<Parameter: UrlParameter> UrlParameterOrOptionOfOne for Option<Parameter> {
+    fn from_text_written(text: TextWritten<'_>) -> Option<Self> {
         match text {
-            None | Some("") => Some(None),
-            Some(text) => Parameter::from_url_text(text).map(Some),
+            TextWritten::Never => Some(None),
+            TextWritten::Once(text) if text.is_empty() => Some(None),
+            TextWritten::Once(text) => Parameter::from_url_text(&text).map(Some),
+            TextWritten::AsNoUrlWritesIt => None,
         }
     }
 
-    fn url_text_or_nothing(&self) -> Option<impl Display> {
+    fn text_to_write(&self) -> Option<impl Display> {
         self.as_ref().map(Parameter::url_text)
     }
 }
@@ -479,15 +481,18 @@ fn unescaped(written_segment: &str) -> Option<Cow<'_, str>> {
     percent_decode_str(written_segment).decode_utf8().ok()
 }
 
-fn text_of_a_parameter_in(written_segment: &str) -> Option<Cow<'_, str>> {
-    unescaped(written_segment).filter(|segment| !is_empty_or_dots(segment))
+/// What a segment written as `written_segment` writes for the parameter that goes there.
+fn text_written_as(written_segment: &str) -> TextWritten<'_> {
+    match unescaped(written_segment) {
+        Some(segment) if !is_empty_or_dots(&segment) => TextWritten::Once(segment),
+        _ => TextWritten::AsNoUrlWritesIt,
+    }
 }
 
-/// What a request writes for the parameter at a position, counted from the first: its text, or
-/// nothing when the request leaves the parameter out.
+/// What a request writes for the parameter at a position, counted from the first.
 pub struct WrittenParameter<'request> {
     pub(crate) position: usize,
-    pub(crate) text: Option<Cow<'request, str>>,
+    pub(crate) text: TextWritten<'request>,
 }
 
 /// Prints one parameter in its place in a URL, escaped for that place.
@@ -502,10 +507,9 @@ pub trait UrlParameters: sealed::Parameters + Sized + 'static {
     /// The same parameters, borrowed from a URL that holds them.
     type Borrowed<'url>;
 
-    /// The parameters a request writes, or nothing when one of them is written as no URL
-    /// writes it.
+    /// The parameters a request writes, when each is written as a URL of the type writes it.
     fn from_written_parameters<'request>(
-        written_parameters: impl Iterator<Item = Option<WrittenParameter<'request>>>,
+        written_parameters: impl Iterator<Item = WrittenParameter<'request>>,
     ) -> Option<Self>;
 
     /// Prints the parameter at `position`, counted from the first.
@@ -522,7 +526,7 @@ pub trait UrlParameters: sealed::Parameters + Sized + 'static {
 mod sealed {
     pub trait Parameters {}
 
-    pub trait QueryParameter {}
+    pub trait ParameterOrOptionOfOne {}
 }
 
 impl sealed::Parameters for () {}
@@ -531,7 +535,7 @@ impl UrlParameters for () {
     type Borrowed<'url> = ();
 
     fn from_written_parameters<'request>(
-        _: impl Iterator<Item = Option<WrittenParameter<'request>>>,
+        _: impl Iterator<Item = WrittenParameter<'request>>,
     ) -> Option<Self> {
         Some(())
     }
@@ -552,7 +556,7 @@ macro_rules! a_url_path_takes_up_to_these_parameters {
         ($last:ident, $last_position:literal)
         $(, ($after:ident, $after_position:literal))*
     ) => {
-        impl<$($before: UrlQueryParameter),*> UrlPath<($($before,)*)> {
+        impl<$($before: UrlParameterOrOptionOfOne),*> UrlPath<($($before,)*)> {
             /// This path followed by a segment that holds one more parameter.
             pub const fn parameter<$last: UrlParameter>(
                 &'static self,
@@ -568,40 +572,39 @@ macro_rules! a_url_path_takes_up_to_these_parameters {
             ///
             /// A URL type whose path holds two query parameters of one name does not compile
             /// once a URL of it is printed, read or routed.
-            pub const fn query_parameter<$last: UrlQueryParameter>(
+            pub const fn query_parameter<$last: UrlParameterOrOptionOfOne>(
                 &'static self,
                 name: &'static str,
             ) -> UrlPath<($($before,)* $last,)> {
-                self.with_query_parameter(UrlQueryParameterName {
+                self.with_query_parameter(NamedQueryParameter {
                     name,
                     position: $last_position,
                 })
             }
         }
 
-        impl<$($before: UrlQueryParameter,)* $last: UrlQueryParameter> sealed::Parameters
+        impl<$($before: UrlParameterOrOptionOfOne,)* $last: UrlParameterOrOptionOfOne> sealed::Parameters
             for ($($before,)* $last,)
         {
         }
 
-        impl<$($before: UrlQueryParameter,)* $last: UrlQueryParameter> UrlParameters
+        impl<$($before: UrlParameterOrOptionOfOne,)* $last: UrlParameterOrOptionOfOne> UrlParameters
             for ($($before,)* $last,)
         {
             type Borrowed<'url> = ($(&'url $before,)* &'url $last,);
 
             #[allow(non_snake_case)]
             fn from_written_parameters<'request>(
-                written_parameters: impl Iterator<Item = Option<WrittenParameter<'request>>>,
+                written_parameters: impl Iterator<Item = WrittenParameter<'request>>,
             ) -> Option<Self> {
                 $(let mut $before = None;)*
                 let mut $last = None;
-                for written_parameter in written_parameters {
-                    let WrittenParameter { position, text } = written_parameter?;
+                for WrittenParameter { position, text } in written_parameters {
                     $(if position == $position {
-                        $before = Some($before::from_url_text_or_nothing(text.as_deref())?);
-                    })*
+                        $before = Some($before::from_text_written(text)?);
+                    } else)*
                     if position == $last_position {
-                        $last = Some($last::from_url_text_or_nothing(text.as_deref())?);
+                        $last = Some($last::from_text_written(text)?);
                     }
                 }
                 Some(($($before?,)* $last?,))
@@ -614,10 +617,10 @@ macro_rules! a_url_path_takes_up_to_these_parameters {
                 output: impl PrintsAParameter,
             ) -> fmt::Result {
                 $(if position == $position {
-                    return output.print($before.url_text_or_nothing());
+                    return output.print($before.text_to_write());
                 })*
                 if position == $last_position {
-                    return output.print($last.url_text_or_nothing());
+                    return output.print($last.text_to_write());
                 }
                 Ok(())
             }

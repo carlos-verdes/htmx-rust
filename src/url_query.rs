@@ -5,49 +5,28 @@ use std::{
 
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
 
-use crate::url_path::PrintsAParameter;
+use crate::url_path::{PrintsAParameter, UrlPieces};
 
-/// The query parameters of a path that has at least one: the last, and the ones before it.
+/// A parameter a URL writes in its query: the name it is written with, and its position among
+/// the parameters of its URL type, counted from the first.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct UrlQueryParameterNames {
-    pub(crate) last: UrlQueryParameterName,
-    pub(crate) before: Option<&'static UrlQueryParameterNames>,
-}
-
-/// The name a query writes a parameter with, and the position of that parameter among the
-/// parameters of its URL type, counted from the first.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct UrlQueryParameterName {
+pub(crate) struct NamedQueryParameter {
     pub(crate) name: &'static str,
     pub(crate) position: usize,
 }
 
-impl UrlQueryParameterNames {
-    pub(crate) fn last_first(self) -> impl Iterator<Item = UrlQueryParameterName> {
-        std::iter::successors(Some(self), |names| names.before.copied()).map(|names| names.last)
-    }
-
-    pub(crate) fn write_each_in_the_order_added(
-        &self,
-        write: &mut impl FnMut(UrlQueryParameterName) -> fmt::Result,
-    ) -> fmt::Result {
-        if let Some(before) = self.before {
-            before.write_each_in_the_order_added(write)?;
-        }
-        write(self.last)
-    }
-
-    pub(crate) const fn holds_two_of_one_name(&self) -> bool {
-        let mut names_not_yet_looked_at = Some(self);
-        while let Some(UrlQueryParameterNames { last, before }) = names_not_yet_looked_at {
-            let mut names_before = *before;
-            while let Some(earlier) = names_before {
+impl UrlPieces<NamedQueryParameter> {
+    pub(crate) const fn hold_two_of_one_name(&self) -> bool {
+        let mut parameters_not_yet_looked_at = Some(self);
+        while let Some(UrlPieces { last, before }) = parameters_not_yet_looked_at {
+            let mut parameters_before = *before;
+            while let Some(earlier) = parameters_before {
                 if are_the_same_text(last.name, earlier.last.name) {
                     return true;
                 }
-                names_before = earlier.before;
+                parameters_before = earlier.before;
             }
-            names_not_yet_looked_at = *before;
+            parameters_not_yet_looked_at = *before;
         }
         false
     }
@@ -88,10 +67,10 @@ pub(crate) fn text_written_for<'query>(name: &str, query: &'query str) -> TextWr
     text_written
 }
 
-/// What a query writes for one parameter.
-pub(crate) enum TextWritten<'query> {
+/// What a request writes for one parameter.
+pub enum TextWritten<'request> {
     Never,
-    Once(Cow<'query, str>),
+    Once(Cow<'request, str>),
     /// More than once, or as what is not text.
     AsNoUrlWritesIt,
 }
@@ -185,15 +164,16 @@ mod tests {
 
     use proptest::prelude::*;
 
-    use super::{TextWritten, UrlQueryParameterName, UrlQueryParameterNames, text_written_for};
+    use super::{NamedQueryParameter, TextWritten, text_written_for};
+    use crate::url_path::UrlPieces;
 
-    fn names(names: &[&'static str]) -> Option<UrlQueryParameterNames> {
+    fn query_parameters(names: &[&'static str]) -> Option<UrlPieces<NamedQueryParameter>> {
         names
             .iter()
             .enumerate()
             .fold(None, |before, (position, name)| {
-                Some(UrlQueryParameterNames {
-                    last: UrlQueryParameterName { name, position },
+                Some(UrlPieces {
+                    last: NamedQueryParameter { name, position },
                     before: before.map(|before| &*Box::leak(Box::new(before))),
                 })
             })
@@ -201,7 +181,7 @@ mod tests {
 
     proptest! {
         #[test]
-        fn names_hold_two_of_one_name_only_when_two_of_them_are_the_same_text(
+        fn query_parameters_hold_two_of_one_name_only_when_two_of_their_names_are_the_same_text(
             names_in_order in prop::collection::vec("[ab]{0,2}", 1..5),
         ) {
             let different_names = names_in_order.iter().collect::<HashSet<_>>();
@@ -211,8 +191,8 @@ mod tests {
                 .collect::<Vec<&'static str>>();
 
             prop_assert_eq!(
-                names(&names_kept_until_the_tests_end)
-                    .is_some_and(|names| names.holds_two_of_one_name()),
+                query_parameters(&names_kept_until_the_tests_end)
+                    .is_some_and(|query_parameters| query_parameters.hold_two_of_one_name()),
                 different_names.len() < names_in_order.len()
             );
         }

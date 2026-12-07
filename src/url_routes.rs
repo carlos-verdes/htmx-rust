@@ -1,5 +1,6 @@
 use std::{
     any::type_name,
+    cell::Cell,
     error::Error,
     fmt::{self, Write},
     ops::ControlFlow,
@@ -105,12 +106,16 @@ where
     }
 }
 
-/// A path as axum writes one: each parameter is its position between braces, so two paths that
-/// are the same but for the types of their parameters are written the same.
+/// A path as axum writes one: each parameter of a segment is its place among them between
+/// braces, so two paths that are the same but for the types of their parameters and for their
+/// query parameters are written the same.
 fn axum_path<Parameters>(path: &UrlPathTheCompilerAccepts<Parameters>) -> String {
     fmt::from_fn(|output| {
-        path.write_with_each_parameter_written_by(output, &|position, output| {
-            write!(output, "{{{position}}}")
+        let parameters_written_so_far = Cell::new(0_usize);
+        path.write_with_each_parameter_written_by(output, &|_position, output| {
+            let place_among_the_parameters_of_segments = parameters_written_so_far.get();
+            parameters_written_so_far.set(place_among_the_parameters_of_segments.saturating_add(1));
+            write!(output, "{{{place_among_the_parameters_of_segments}}}")
         })
     })
     .to_string()

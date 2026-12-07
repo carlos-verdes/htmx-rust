@@ -35,15 +35,14 @@ fn doctors_url_of_query(query: &str) -> Option<DoctorsUrl> {
     DoctorsUrl::from_path_and_query("/doctors", Some(query))
 }
 
-/// The appointments of a doctor on a day, which every URL of the type writes.
 #[derive(Debug, PartialEq)]
-struct DoctorAppointmentsUrl {
+struct DoctorAppointmentsOfADayUrl {
     day: String,
     doctor: u64,
     page: Option<u64>,
 }
 
-impl ResourceUrl for DoctorAppointmentsUrl {
+impl ResourceUrl for DoctorAppointmentsOfADayUrl {
     type Parameters = (String, u64, Option<u64>);
 
     const PATH: UrlPath<Self::Parameters> = UrlPath::ROOT
@@ -62,8 +61,12 @@ impl ResourceUrl for DoctorAppointmentsUrl {
     }
 }
 
-fn doctor_appointments_url(doctor: u64, day: &str, page: Option<u64>) -> DoctorAppointmentsUrl {
-    DoctorAppointmentsUrl {
+fn doctor_appointments_of_a_day_url(
+    doctor: u64,
+    day: &str,
+    page: Option<u64>,
+) -> DoctorAppointmentsOfADayUrl {
+    DoctorAppointmentsOfADayUrl {
         day: day.to_owned(),
         doctor,
         page,
@@ -77,7 +80,7 @@ fn a_url_prints_its_query_after_its_path_in_the_order_its_parameters_are_added()
         "/doctors?name=smith&page=2"
     );
     assert_eq!(
-        doctor_appointments_url(7, "monday", Some(2))
+        doctor_appointments_of_a_day_url(7, "monday", Some(2))
             .display()
             .to_string(),
         "/doctors/7/appointments?day=monday&page=2"
@@ -110,7 +113,9 @@ fn a_url_prints_its_query_as_a_form_sends_it() {
 #[test]
 fn a_url_prints_a_parameter_every_url_writes_even_when_its_text_is_empty() {
     assert_eq!(
-        doctor_appointments_url(7, "", None).display().to_string(),
+        doctor_appointments_of_a_day_url(7, "", None)
+            .display()
+            .to_string(),
         "/doctors/7/appointments?day="
     );
 }
@@ -122,11 +127,11 @@ fn a_path_and_a_query_written_as_the_url_type_says_read_as_that_url() {
         Some(doctors_url(Some("smith"), Some(2)))
     );
     assert_eq!(
-        DoctorAppointmentsUrl::from_path_and_query(
+        DoctorAppointmentsOfADayUrl::from_path_and_query(
             "/doctors/7/appointments",
             Some("day=monday&page=2")
         ),
-        Some(doctor_appointments_url(7, "monday", Some(2)))
+        Some(doctor_appointments_of_a_day_url(7, "monday", Some(2)))
     );
 }
 
@@ -224,11 +229,11 @@ fn a_parameter_written_more_than_once_reads_as_no_url() {
 #[test]
 fn a_query_without_a_parameter_every_url_of_the_type_writes_reads_as_no_url() {
     assert_eq!(
-        DoctorAppointmentsUrl::from_path("/doctors/7/appointments"),
+        DoctorAppointmentsOfADayUrl::from_path("/doctors/7/appointments"),
         None
     );
     assert_eq!(
-        DoctorAppointmentsUrl::from_path_and_query("/doctors/7/appointments", Some("page=2")),
+        DoctorAppointmentsOfADayUrl::from_path_and_query("/doctors/7/appointments", Some("page=2")),
         None
     );
 }
@@ -236,8 +241,8 @@ fn a_query_without_a_parameter_every_url_of_the_type_writes_reads_as_no_url() {
 #[test]
 fn an_empty_value_of_a_parameter_every_url_writes_is_read_by_the_type_of_the_parameter() {
     assert_eq!(
-        DoctorAppointmentsUrl::from_path_and_query("/doctors/7/appointments", Some("day=")),
-        Some(doctor_appointments_url(7, "", None))
+        DoctorAppointmentsOfADayUrl::from_path_and_query("/doctors/7/appointments", Some("day=")),
+        Some(doctor_appointments_of_a_day_url(7, "", None))
     );
 }
 
@@ -248,7 +253,7 @@ fn a_query_that_reads_does_not_make_a_url_of_a_path_that_does_not() {
         None
     );
     assert_eq!(
-        DoctorAppointmentsUrl::from_path_and_query(
+        DoctorAppointmentsOfADayUrl::from_path_and_query(
             "/doctors/seven/appointments",
             Some("day=monday")
         ),
@@ -278,6 +283,31 @@ fn a_query_that_names_no_parameter_of_the_doctors() -> impl Strategy<Value = Str
 }
 
 proptest! {
+    #[test]
+    fn a_query_reads_as_the_same_url_in_every_order(
+        day in any::<String>(),
+        doctor in any::<u64>(),
+        page in any::<u64>(),
+        names_in_any_order in Just(["day", "page", "mode"]).prop_shuffle(),
+    ) {
+        let url = DoctorAppointmentsOfADayUrl { day, doctor, page: Some(page) };
+        let printed = url.display().to_string();
+        let (path, printed_query) = printed.split_once('?').unwrap_or((&printed, ""));
+        let query = names_in_any_order
+            .map(|name| {
+                printed_query
+                    .split('&')
+                    .find(|written| written.starts_with(name))
+                    .unwrap_or("mode=dark")
+            })
+            .join("&");
+
+        prop_assert_eq!(
+            DoctorAppointmentsOfADayUrl::from_path_and_query(path, Some(&query)),
+            Some(url)
+        );
+    }
+
     #[test]
     fn a_url_reads_what_it_prints(name in a_name_a_url_reads_back(), page in any::<Option<u64>>()) {
         let url = DoctorsUrl { name, page };

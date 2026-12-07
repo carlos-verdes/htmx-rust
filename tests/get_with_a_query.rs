@@ -298,12 +298,16 @@ impl Get for AppointmentsOfADayUrl {
     }
 }
 
-#[tokio::test]
-async fn a_request_without_a_parameter_every_url_of_the_type_writes_answers_404() {
-    let app = UrlRoutes::new()
+fn app_that_answers_the_appointments_of_a_day() -> Router {
+    UrlRoutes::new()
         .route_get_to::<AppointmentsOfADayUrl>()
         .router()
-        .unwrap();
+        .unwrap()
+}
+
+#[tokio::test]
+async fn a_request_without_a_parameter_every_url_of_the_type_writes_answers_404() {
+    let app = app_that_answers_the_appointments_of_a_day();
 
     for url_without_the_day in ["/appointments", "/appointments?page=2"] {
         assert_eq!(
@@ -312,7 +316,97 @@ async fn a_request_without_a_parameter_every_url_of_the_type_writes_answers_404(
             "{url_without_the_day}"
         );
     }
+}
+
+#[tokio::test]
+async fn a_request_with_the_parameter_every_url_of_the_type_writes_answers_200() {
+    let app = app_that_answers_the_appointments_of_a_day();
+
     let response = answer_of_get(&app, "/appointments?day=monday").await;
+
     assert_eq!(response.status(), StatusCode::OK);
     assert_eq!(body_of(response).await, "<h1>Appointments of monday</h1>");
+}
+
+struct DoctorAppointmentsOfAPageUrl {
+    page: Option<u64>,
+    doctor: u64,
+}
+
+impl ResourceUrl for DoctorAppointmentsOfAPageUrl {
+    type Parameters = (Option<u64>, u64);
+
+    const PATH: UrlPath<Self::Parameters> = UrlPath::ROOT
+        .segment("doctors")
+        .query_parameter::<Option<u64>>("page")
+        .parameter::<u64>()
+        .segment("appointments");
+
+    fn from_parameters((page, doctor): Self::Parameters) -> Self {
+        Self { page, doctor }
+    }
+
+    fn parameters(&self) -> (&Option<u64>, &u64) {
+        (&self.page, &self.doctor)
+    }
+}
+
+impl Get for DoctorAppointmentsOfAPageUrl {
+    type State = Clinic;
+    type Resource = AppointmentsFound;
+    type View = AppointmentsFoundView;
+
+    async fn get(self, request: &Parts, clinic: &Clinic) -> AppointmentsFound {
+        DoctorAppointmentsUrl {
+            doctor: self.doctor,
+            patient: None,
+            page: self.page,
+        }
+        .get(request, clinic)
+        .await
+    }
+
+    fn present(appointments_found: AppointmentsFound) -> Answer<AppointmentsFoundView> {
+        DoctorAppointmentsUrl::present(appointments_found)
+    }
+}
+
+#[test]
+fn two_url_types_at_one_place_are_an_error_wherever_their_query_parameters_are_added() {
+    let router = UrlRoutes::new()
+        .route_get_to::<DoctorAppointmentsUrl>()
+        .route_get_to::<DoctorAppointmentsOfAPageUrl>()
+        .router();
+
+    let error = router.unwrap_err().to_string();
+
+    assert!(
+        error
+            .contains("`get_with_a_query::DoctorAppointmentsUrl` at `/doctors/{u64}/appointments`"),
+        "{error}"
+    );
+    assert!(
+        error.contains(
+            "`get_with_a_query::DoctorAppointmentsOfAPageUrl` at `/doctors/{u64}/appointments`"
+        ),
+        "{error}"
+    );
+}
+
+#[tokio::test]
+async fn a_query_parameter_added_before_the_parameter_of_a_segment_is_read_and_answered() {
+    let clinic = Clinic::default();
+    let app = UrlRoutes::new()
+        .route_get_to::<DoctorAppointmentsOfAPageUrl>()
+        .router()
+        .unwrap()
+        .with_state(clinic.clone());
+
+    let response = answer_of_get(&app, "/doctors/7/appointments?page=2").await;
+
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        clinic.appointments_searched_for(),
+        [appointments_of_doctor_7(None, Some(2))]
+    );
 }
