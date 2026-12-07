@@ -4,7 +4,12 @@ use htmx_rust::{
 };
 use maud::html;
 
-use crate::{clinic::Clinic, doctors::DoctorsUrl, document::document, specialty::Specialty};
+use crate::{
+    clinic::Clinic,
+    doctors::{DoctorsSearch, DoctorsUrl},
+    document::document,
+    specialty::Specialty,
+};
 
 pub struct HomeUrl;
 
@@ -54,7 +59,7 @@ impl RelatedUrl<AllDoctors> for Home {
     type Url = DoctorsUrl;
 
     fn related_url(&self, _: AllDoctors) -> Option<DoctorsUrl> {
-        Some(DoctorsUrl::of_the_first_page(None))
+        Some(DoctorsUrl::of(DoctorsSearch::first_page_of(None)))
     }
 }
 
@@ -67,7 +72,7 @@ impl RelatedUrl<DoctorsOf> for Home {
     fn related_url(&self, DoctorsOf(specialty): DoctorsOf) -> Option<DoctorsUrl> {
         self.specialties
             .contains(&specialty)
-            .then(|| DoctorsUrl::of_the_first_page(Some(specialty)))
+            .then(|| DoctorsUrl::of(DoctorsSearch::first_page_of(Some(specialty))))
     }
 }
 
@@ -78,6 +83,7 @@ impl View for HomeView {
         let home = &self.0;
         document(
             home.clinic,
+            home.canonical_url().display(),
             html! {
                 h1 { (home.clinic) }
                 nav {

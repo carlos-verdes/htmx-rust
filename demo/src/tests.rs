@@ -1,29 +1,38 @@
+use std::ops::RangeInclusive;
+
 use axum::{
     body::{Body, to_bytes},
     http::{Request, StatusCode},
 };
+use htmx_rust::UrlParameter;
+use proptest::{collection::vec, option, prelude::*, sample::select};
+use tokio::runtime::Runtime;
 use tower::ServiceExt;
 
 use crate::{
-    clinic::Clinic,
+    clinic::{Clinic, DOCTORS_ON_A_PAGE},
     doctor::Doctor,
     router_of,
-    specialty::Specialty::{Cardiology, Dermatology},
+    specialty::Specialty::{self, Cardiology, Dermatology},
 };
 
-/// A page holds three doctors: the cardiologists fill one page and start another, the
-/// dermatologists fill one page, and no doctor is a paediatrician.
-const DOCTORS: [Doctor; 7] = [
-    Doctor::new(1, "Amal Haddad", Cardiology),
-    Doctor::new(2, "Bruno Costa", Dermatology),
-    Doctor::new(3, "Chen Wei", Cardiology),
-    Doctor::new(4, "Dana Novak", Dermatology),
-    Doctor::new(5, "Elif Kaya", Cardiology),
-    Doctor::new(6, "Farah Khan", Dermatology),
-    Doctor::new(7, "Goran Petrov", Cardiology),
-];
+const NO_DOCTOR: [Specialty; 0] = [];
 
-#[derive(Debug, PartialEq)]
+fn clinic_whose_doctors_numbered_from_1_are_of(specialties: &[Specialty]) -> Clinic {
+    let doctors: Vec<Doctor> = (1..)
+        .zip(specialties)
+        .map(|(doctor, specialty)| {
+            Doctor::new(doctor, format!("Doctor {doctor}").leak(), *specialty)
+        })
+        .collect();
+    Clinic::with_doctors("Seaside Clinic", doctors.leak())
+}
+
+fn clinic_with_cardiologists(count: usize) -> Clinic {
+    clinic_whose_doctors_numbered_from_1_are_of(&vec![Cardiology; count])
+}
+
+#[derive(Debug, Clone, PartialEq)]
 struct Link {
     relation: Option<String>,
     url: String,
@@ -45,28 +54,48 @@ fn link_with_relation(relation: &str, url: &str, text: &str) -> Link {
     }
 }
 
+fn link_to_doctor(doctor: usize) -> Link {
+    link(&format!("/doctors/{doctor}"), &format!("Doctor {doctor}"))
+}
+
+fn links_to_doctors(doctors: RangeInclusive<usize>) -> Vec<Link> {
+    doctors.map(link_to_doctor).collect()
+}
+
 fn links_drawn_in(html: &str) -> Vec<Link> {
     html.split("<a ")
         .skip(1)
         .map(|from_its_attributes| {
             let (attributes, from_its_text) = from_its_attributes.split_once('>').unwrap();
-            let attribute = |name: &str| {
-                let (_, from_its_value) = attributes.split_once(&format!("{name}=\""))?;
-                let (value, _) = from_its_value.split_once('"')?;
-                Some(value.replace("&amp;", "&"))
-            };
             Link {
-                relation: attribute("rel"),
-                url: attribute("href").unwrap(),
+                relation: attribute(attributes, "rel"),
+                url: attribute(attributes, "href").unwrap(),
                 text: from_its_text.split_once("</a>").unwrap().0.to_owned(),
             }
         })
         .collect()
 }
 
-async fn answer_of_get(url: &str) -> (StatusCode, String) {
+fn attribute(attributes: &str, name: &str) -> Option<String> {
+    let (_, from_its_value) = attributes.split_once(&format!("{name}=\""))?;
+    let (value, _) = from_its_value.split_once('"')?;
+    Some(value.replace("&amp;", "&"))
+}
+
+fn canonical_url_drawn_in(html: &str) -> Option<String> {
+    let (_, from_its_attributes) = html.split_once("<link rel=\"canonical\" ")?;
+    attribute(from_its_attributes.split_once('>')?.0, "href")
+}
+
+fn text_drawn_in(html: &str, element: &str) -> Option<String> {
+    let (_, from_its_text) = html.split_once(&format!("<{element}>"))?;
+    let (text, _) = from_its_text.split_once(&format!("</{element}>"))?;
+    Some(text.to_owned())
+}
+
+async fn answer_of_get(clinic: &Clinic, url: &str) -> (StatusCode, String) {
     let request = Request::get(url).body(Body::empty()).unwrap();
-    let response = router_of(Clinic::with_doctors("Seaside Clinic", &DOCTORS))
+    let response = router_of(clinic.clone())
         .unwrap()
         .oneshot(request)
         .await
@@ -76,10 +105,14 @@ async fn answer_of_get(url: &str) -> (StatusCode, String) {
     (status, String::from_utf8(body.to_vec()).unwrap())
 }
 
-async fn links_drawn_at(url: &str) -> Vec<Link> {
-    let (status, html) = answer_of_get(url).await;
+async fn html_drawn_at(clinic: &Clinic, url: &str) -> String {
+    let (status, html) = answer_of_get(clinic, url).await;
     assert_eq!(status, StatusCode::OK, "GET {url}");
-    links_drawn_in(&html)
+    html
+}
+
+async fn links_drawn_at(clinic: &Clinic, url: &str) -> Vec<Link> {
+    links_drawn_in(&html_drawn_at(clinic, url).await)
 }
 
 fn url_of_the_relation(links: &[Link], relation: &str) -> Option<String> {
@@ -89,28 +122,19 @@ fn url_of_the_relation(links: &[Link], relation: &str) -> Option<String> {
         .map(|link| link.url.clone())
 }
 
-fn doctors_linked_to(links: Vec<Link>) -> Vec<Link> {
+fn links_to_a_doctor(links: Vec<Link>) -> Vec<Link> {
     links
         .into_iter()
-        .filter(|link| link.relation.is_none())
+        .filter(|link| link.url.starts_with("/doctors/"))
         .collect()
-}
-
-async fn doctors_found_by_following_next_from(first_page: &str) -> Vec<Link> {
-    let mut doctors = Vec::new();
-    let mut page = Some(first_page.to_owned());
-    while let Some(url) = page {
-        let links = links_drawn_at(&url).await;
-        page = url_of_the_relation(&links, "next");
-        doctors.extend(doctors_linked_to(links));
-    }
-    doctors
 }
 
 #[tokio::test]
 async fn the_home_links_to_the_search_of_all_doctors_and_of_each_specialty() {
+    let clinic = clinic_whose_doctors_numbered_from_1_are_of(&NO_DOCTOR);
+
     assert_eq!(
-        links_drawn_at("/").await,
+        links_drawn_at(&clinic, "/").await,
         [
             link("/doctors", "All doctors"),
             link("/doctors?specialty=cardiology", "Cardiology"),
@@ -122,118 +146,173 @@ async fn the_home_links_to_the_search_of_all_doctors_and_of_each_specialty() {
 
 #[tokio::test]
 async fn a_search_links_to_the_canonical_url_of_each_doctor_of_its_page_and_to_the_next_page() {
-    assert_eq!(
-        links_drawn_at("/doctors?specialty=cardiology").await,
-        [
-            link("/doctors/1", "Amal Haddad"),
-            link("/doctors/3", "Chen Wei"),
-            link("/doctors/5", "Elif Kaya"),
-            link_with_relation("next", "/doctors?specialty=cardiology&page=2", "Next"),
-        ]
-    );
+    let clinic = clinic_with_cardiologists(DOCTORS_ON_A_PAGE + 1);
+    let mut links = links_to_doctors(1..=DOCTORS_ON_A_PAGE);
+    links.push(link_with_relation("next", "/doctors?page=2", "Next"));
+
+    assert_eq!(links_drawn_at(&clinic, "/doctors").await, links);
 }
 
 #[tokio::test]
 async fn a_page_between_the_first_and_the_last_links_to_the_previous_and_to_the_next() {
-    assert_eq!(
-        links_drawn_at("/doctors?page=2").await,
-        [
-            link("/doctors/4", "Dana Novak"),
-            link("/doctors/5", "Elif Kaya"),
-            link("/doctors/6", "Farah Khan"),
-            link_with_relation("prev", "/doctors", "Previous"),
-            link_with_relation("next", "/doctors?page=3", "Next"),
-        ]
-    );
+    let clinic = clinic_with_cardiologists(2 * DOCTORS_ON_A_PAGE + 1);
+    let mut links = links_to_doctors(DOCTORS_ON_A_PAGE + 1..=2 * DOCTORS_ON_A_PAGE);
+    links.push(link_with_relation("prev", "/doctors", "Previous"));
+    links.push(link_with_relation("next", "/doctors?page=3", "Next"));
+
+    assert_eq!(links_drawn_at(&clinic, "/doctors?page=2").await, links);
 }
 
 #[tokio::test]
 async fn the_last_page_of_a_search_links_to_the_previous_page_and_to_no_next_one() {
+    let clinic = clinic_with_cardiologists(2 * DOCTORS_ON_A_PAGE + 1);
+
     assert_eq!(
-        links_drawn_at("/doctors?page=3").await,
+        links_drawn_at(&clinic, "/doctors?page=3").await,
         [
-            link("/doctors/7", "Goran Petrov"),
+            link_to_doctor(2 * DOCTORS_ON_A_PAGE + 1),
             link_with_relation("prev", "/doctors?page=2", "Previous"),
         ]
     );
 }
 
 #[tokio::test]
-async fn the_second_page_links_to_the_first_by_its_canonical_url_which_holds_no_page() {
-    let links = links_drawn_at("/doctors?specialty=cardiology&page=2").await;
+async fn a_last_page_that_is_full_links_to_no_next_one() {
+    let clinic = clinic_with_cardiologists(DOCTORS_ON_A_PAGE);
 
     assert_eq!(
-        url_of_the_relation(&links, "prev").as_deref(),
+        links_drawn_at(&clinic, "/doctors").await,
+        links_to_doctors(1..=DOCTORS_ON_A_PAGE)
+    );
+}
+
+#[tokio::test]
+async fn the_search_of_a_specialty_finds_only_its_doctors() {
+    let clinic =
+        clinic_whose_doctors_numbered_from_1_are_of(&[Cardiology, Dermatology, Cardiology]);
+
+    assert_eq!(
+        links_drawn_at(&clinic, "/doctors?specialty=dermatology").await,
+        [link_to_doctor(2)]
+    );
+}
+
+#[tokio::test]
+async fn the_pages_of_the_search_of_a_specialty_link_to_one_another_with_that_specialty() {
+    let clinic = clinic_with_cardiologists(DOCTORS_ON_A_PAGE + 1);
+
+    assert_eq!(
+        url_of_the_relation(
+            &links_drawn_at(&clinic, "/doctors?specialty=cardiology").await,
+            "next"
+        )
+        .as_deref(),
+        Some("/doctors?specialty=cardiology&page=2")
+    );
+    assert_eq!(
+        url_of_the_relation(
+            &links_drawn_at(&clinic, "/doctors?specialty=cardiology&page=2").await,
+            "prev"
+        )
+        .as_deref(),
+        Some("/doctors?specialty=cardiology")
+    );
+}
+
+#[tokio::test]
+async fn a_search_draws_what_was_searched() {
+    let clinic = clinic_with_cardiologists(DOCTORS_ON_A_PAGE + 1);
+    let html = html_drawn_at(&clinic, "/doctors?specialty=cardiology&page=2").await;
+
+    assert_eq!(
+        text_drawn_in(&html, "title").as_deref(),
+        Some("Cardiology, page 2")
+    );
+    assert_eq!(text_drawn_in(&html, "h1").as_deref(), Some("Cardiology"));
+    assert_eq!(text_drawn_in(&html, "p").as_deref(), Some("Page 2"));
+}
+
+#[tokio::test]
+async fn the_search_of_no_specialty_is_drawn_as_all_doctors() {
+    let clinic = clinic_with_cardiologists(1);
+    let html = html_drawn_at(&clinic, "/doctors").await;
+
+    assert_eq!(
+        text_drawn_in(&html, "title").as_deref(),
+        Some("All doctors, page 1")
+    );
+    assert_eq!(text_drawn_in(&html, "h1").as_deref(), Some("All doctors"));
+}
+
+#[tokio::test]
+async fn a_doctor_is_drawn_with_the_name_of_its_specialty() {
+    let clinic = clinic_whose_doctors_numbered_from_1_are_of(&[Dermatology]);
+    let html = html_drawn_at(&clinic, "/doctors").await;
+
+    assert_eq!(
+        text_drawn_in(&html, "li").as_deref(),
+        Some("<a href=\"/doctors/1\">Doctor 1</a>, Dermatology")
+    );
+}
+
+#[tokio::test]
+async fn the_first_page_asked_for_by_its_number_gives_the_canonical_url_that_holds_no_page() {
+    let clinic = clinic_with_cardiologists(1);
+    let html = html_drawn_at(&clinic, "/doctors?specialty=cardiology&page=1").await;
+
+    assert_eq!(
+        canonical_url_drawn_in(&html).as_deref(),
         Some("/doctors?specialty=cardiology")
     );
 }
 
 #[tokio::test]
 async fn the_first_page_asked_for_by_its_number_is_drawn_as_the_first_page_is() {
+    let clinic = clinic_with_cardiologists(DOCTORS_ON_A_PAGE + 1);
+
     assert_eq!(
-        answer_of_get("/doctors?page=1").await,
-        answer_of_get("/doctors").await
+        answer_of_get(&clinic, "/doctors?page=1").await,
+        answer_of_get(&clinic, "/doctors").await
     );
 }
 
 #[tokio::test]
-async fn following_next_from_the_first_page_finds_every_doctor_once() {
-    assert_eq!(
-        doctors_found_by_following_next_from("/doctors").await,
-        [
-            link("/doctors/1", "Amal Haddad"),
-            link("/doctors/2", "Bruno Costa"),
-            link("/doctors/3", "Chen Wei"),
-            link("/doctors/4", "Dana Novak"),
-            link("/doctors/5", "Elif Kaya"),
-            link("/doctors/6", "Farah Khan"),
-            link("/doctors/7", "Goran Petrov"),
-        ]
-    );
-}
+async fn only_a_page_with_no_doctor_says_so() {
+    let clinic = clinic_with_cardiologists(1);
+    let says_no_doctor = |html: String| html.contains("<p>No doctors on this page.</p>");
 
-#[tokio::test]
-async fn following_next_from_the_search_of_a_specialty_finds_only_its_doctors_each_once() {
-    assert_eq!(
-        doctors_found_by_following_next_from("/doctors?specialty=cardiology").await,
-        [
-            link("/doctors/1", "Amal Haddad"),
-            link("/doctors/3", "Chen Wei"),
-            link("/doctors/5", "Elif Kaya"),
-            link("/doctors/7", "Goran Petrov"),
-        ]
-    );
-}
-
-#[tokio::test]
-async fn a_search_whose_doctors_fill_exactly_one_page_links_to_no_other_page() {
-    assert_eq!(
-        links_drawn_at("/doctors?specialty=dermatology").await,
-        [
-            link("/doctors/2", "Bruno Costa"),
-            link("/doctors/4", "Dana Novak"),
-            link("/doctors/6", "Farah Khan"),
-        ]
-    );
+    assert!(says_no_doctor(
+        html_drawn_at(&clinic, "/doctors?specialty=dermatology").await
+    ));
+    assert!(!says_no_doctor(html_drawn_at(&clinic, "/doctors").await));
 }
 
 #[tokio::test]
 async fn a_search_that_finds_no_doctor_answers_200_with_no_link() {
-    assert_eq!(links_drawn_at("/doctors?specialty=paediatrics").await, []);
+    let clinic = clinic_with_cardiologists(1);
+
+    assert_eq!(
+        links_drawn_at(&clinic, "/doctors?specialty=dermatology").await,
+        []
+    );
 }
 
 #[tokio::test]
 async fn a_page_past_the_last_answers_200_with_no_doctor_and_no_next_page() {
+    let clinic = clinic_with_cardiologists(1);
+
     assert_eq!(
-        links_drawn_at("/doctors?page=4").await,
-        [link_with_relation("prev", "/doctors?page=3", "Previous")]
+        links_drawn_at(&clinic, "/doctors?page=2").await,
+        [link_with_relation("prev", "/doctors", "Previous")]
     );
 }
 
 #[tokio::test]
 async fn the_largest_page_number_answers_200_with_no_doctor_and_no_next_page() {
+    let clinic = clinic_with_cardiologists(1);
+
     assert_eq!(
-        links_drawn_at("/doctors?page=18446744073709551615").await,
+        links_drawn_at(&clinic, "/doctors?page=18446744073709551615").await,
         [link_with_relation(
             "prev",
             "/doctors?page=18446744073709551614",
@@ -244,14 +323,57 @@ async fn the_largest_page_number_answers_200_with_no_doctor_and_no_next_page() {
 
 #[tokio::test]
 async fn a_specialty_the_clinic_does_not_have_answers_404() {
-    let (status, _) = answer_of_get("/doctors?specialty=astrology").await;
+    let clinic = clinic_with_cardiologists(1);
+    let (status, _) = answer_of_get(&clinic, "/doctors?specialty=astrology").await;
 
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
 
 #[tokio::test]
 async fn page_zero_answers_404() {
-    let (status, _) = answer_of_get("/doctors?page=0").await;
+    let clinic = clinic_with_cardiologists(1);
+    let (status, _) = answer_of_get(&clinic, "/doctors?page=0").await;
 
     assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+fn a_specialty() -> impl Strategy<Value = Specialty> {
+    select(Specialty::ALL.to_vec())
+}
+
+proptest! {
+    #[test]
+    fn following_next_from_the_first_page_finds_each_doctor_searched_once_and_each_page_links_back_to_the_one_before(
+        specialties in vec(a_specialty(), 0..4 * DOCTORS_ON_A_PAGE),
+        searched in option::of(a_specialty()),
+    ) {
+        let clinic = clinic_whose_doctors_numbered_from_1_are_of(&specialties);
+        let doctors_searched: Vec<Link> = (1..)
+            .zip(&specialties)
+            .filter(|(_, specialty)| searched.is_none_or(|searched| **specialty == searched))
+            .map(|(doctor, _)| link_to_doctor(doctor))
+            .collect();
+        let first_page = match searched {
+            Some(specialty) => format!("/doctors?specialty={}", specialty.url_text()),
+            None => "/doctors".to_owned(),
+        };
+
+        let runtime = Runtime::new().unwrap();
+        runtime.block_on(async {
+            let mut doctors_found = Vec::new();
+            let mut page_before = None;
+            let mut page = Some(first_page);
+            while let Some(url) = page {
+                let html = html_drawn_at(&clinic, &url).await;
+                let links = links_drawn_in(&html);
+                prop_assert_eq!(canonical_url_drawn_in(&html), Some(url.clone()));
+                prop_assert_eq!(url_of_the_relation(&links, "prev"), page_before);
+                page = url_of_the_relation(&links, "next");
+                doctors_found.extend(links_to_a_doctor(links));
+                page_before = Some(url);
+            }
+            prop_assert_eq!(doctors_found, doctors_searched);
+            Ok(())
+        })?;
+    }
 }

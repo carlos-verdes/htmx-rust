@@ -257,6 +257,7 @@ dependencies = [
  "axum",
  "htmx-rust",
  "maud",
+ "proptest",
  "tokio",
  "tower",
 ]

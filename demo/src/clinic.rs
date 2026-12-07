@@ -1,12 +1,11 @@
 use crate::{
     doctor::Doctor,
-    doctors::DoctorsFound,
+    doctors::{DoctorsFound, DoctorsSearch},
     home::Home,
-    page_number::PageNumber,
     specialty::Specialty::{self, Cardiology, Dermatology, Paediatrics},
 };
 
-const DOCTORS_ON_A_PAGE: usize = 3;
+pub const DOCTORS_ON_A_PAGE: usize = 3;
 
 #[derive(Clone)]
 pub struct Clinic {
@@ -30,26 +29,25 @@ impl Clinic {
         }
     }
 
-    pub async fn find_doctors(
-        &self,
-        specialty: Option<Specialty>,
-        page: PageNumber,
-    ) -> DoctorsFound {
-        let mut from_this_page_on = self
+    pub async fn find_doctors(&self, search: DoctorsSearch) -> DoctorsFound {
+        let mut from_its_page_on = self
             .doctors
             .iter()
-            .filter(|doctor| specialty.is_none_or(|specialty| doctor.specialty == specialty))
-            .skip(page.pages_before().saturating_mul(DOCTORS_ON_A_PAGE));
-        let doctors = from_this_page_on
+            .filter(|doctor| {
+                search
+                    .specialty
+                    .is_none_or(|specialty| doctor.specialty == specialty)
+            })
+            .skip(search.page.pages_before().saturating_mul(DOCTORS_ON_A_PAGE));
+        let doctors = from_its_page_on
             .by_ref()
             .take(DOCTORS_ON_A_PAGE)
             .copied()
             .collect();
         DoctorsFound {
-            specialty,
-            page,
+            searched: search,
             doctors,
-            more_follow: from_this_page_on.next().is_some(),
+            more_follow: from_its_page_on.next().is_some(),
         }
     }
 }

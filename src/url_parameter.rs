@@ -23,7 +23,7 @@ pub trait UrlParameter: Sized + 'static {
     fn url_text(&self) -> impl Display;
 }
 
-macro_rules! an_integer_and_the_one_that_is_never_zero_are_url_parameters {
+macro_rules! an_integer_is_a_url_parameter {
     ($($integer:ty),+) => {$(
         impl UrlParameter for $integer {
             fn from_url_text(text: &str) -> Option<Self> {
@@ -34,17 +34,13 @@ macro_rules! an_integer_and_the_one_that_is_never_zero_are_url_parameters {
                 self
             }
         }
-
-        impl UrlParameter for NonZero<$integer> {
-            fn from_url_text(text: &str) -> Option<Self> {
-                text.parse().ok()
-            }
-
-            fn url_text(&self) -> impl Display {
-                self
-            }
-        }
     )+};
+}
+
+macro_rules! an_integer_and_the_one_that_is_never_zero_are_url_parameters {
+    ($($integer:ty),+) => {
+        an_integer_is_a_url_parameter!($($integer, NonZero<$integer>),+);
+    };
 }
 
 an_integer_and_the_one_that_is_never_zero_are_url_parameters!(

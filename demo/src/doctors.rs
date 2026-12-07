@@ -10,20 +10,42 @@ use crate::{
     specialty::Specialty,
 };
 
+#[derive(Clone, Copy)]
+pub struct DoctorsSearch {
+    pub specialty: Option<Specialty>,
+    pub page: PageNumber,
+}
+
+impl DoctorsSearch {
+    pub fn first_page_of(specialty: Option<Specialty>) -> Self {
+        Self {
+            specialty,
+            page: PageNumber::FIRST,
+        }
+    }
+
+    fn on_page(self, page: PageNumber) -> Self {
+        Self { page, ..self }
+    }
+}
+
 pub struct DoctorsUrl {
     specialty: Option<Specialty>,
     page: Option<PageNumber>,
 }
 
 impl DoctorsUrl {
-    pub fn of_the_first_page(specialty: Option<Specialty>) -> Self {
-        Self::of_page(specialty, PageNumber::FIRST)
+    pub fn of(search: DoctorsSearch) -> Self {
+        Self {
+            specialty: search.specialty,
+            page: (search.page != PageNumber::FIRST).then_some(search.page),
+        }
     }
 
-    fn of_page(specialty: Option<Specialty>, page: PageNumber) -> Self {
-        Self {
-            specialty,
-            page: (page != PageNumber::FIRST).then_some(page),
+    fn search(&self) -> DoctorsSearch {
+        DoctorsSearch {
+            specialty: self.specialty,
+            page: self.page.unwrap_or(PageNumber::FIRST),
         }
     }
 }
@@ -51,9 +73,7 @@ impl Get for DoctorsUrl {
     type View = DoctorsFoundView;
 
     async fn get(self, _request: &Parts, clinic: &Clinic) -> DoctorsFound {
-        clinic
-            .find_doctors(self.specialty, self.page.unwrap_or(PageNumber::FIRST))
-            .await
+        clinic.find_doctors(self.search()).await
     }
 
     fn present(found: DoctorsFound) -> Answer<DoctorsFoundView> {
@@ -62,8 +82,7 @@ impl Get for DoctorsUrl {
 }
 
 pub struct DoctorsFound {
-    pub specialty: Option<Specialty>,
-    pub page: PageNumber,
+    pub searched: DoctorsSearch,
     pub doctors: Vec<Doctor>,
     pub more_follow: bool,
 }
@@ -72,7 +91,7 @@ impl Resource for DoctorsFound {
     type CanonicalUrl = DoctorsUrl;
 
     fn canonical_url(&self) -> DoctorsUrl {
-        DoctorsUrl::of_page(self.specialty, self.page)
+        DoctorsUrl::of(self.searched)
     }
 }
 
@@ -80,8 +99,8 @@ impl RelatedUrl<Next> for DoctorsFound {
     type Url = DoctorsUrl;
 
     fn related_url(&self, _: Next) -> Option<DoctorsUrl> {
-        let next_page = self.page.next().filter(|_| self.more_follow)?;
-        Some(DoctorsUrl::of_page(self.specialty, next_page))
+        let next_page = self.searched.page.next().filter(|_| self.more_follow)?;
+        Some(DoctorsUrl::of(self.searched.on_page(next_page)))
     }
 }
 
@@ -89,8 +108,8 @@ impl RelatedUrl<Previous> for DoctorsFound {
     type Url = DoctorsUrl;
 
     fn related_url(&self, _: Previous) -> Option<DoctorsUrl> {
-        let previous_page = self.page.previous()?;
-        Some(DoctorsUrl::of_page(self.specialty, previous_page))
+        let previous_page = self.searched.page.previous()?;
+        Some(DoctorsUrl::of(self.searched.on_page(previous_page)))
     }
 }
 
@@ -99,12 +118,16 @@ pub struct DoctorsFoundView(DoctorsFound);
 impl View for DoctorsFoundView {
     fn draw(&self) -> Html {
         let found = &self.0;
-        let searched = found.specialty.map_or("All doctors", Specialty::name);
-        let page = found.page;
+        let searched = found
+            .searched
+            .specialty
+            .map_or("All doctors", Specialty::name);
+        let page = found.searched.page;
         let previous = found.related_url(Previous);
         let next = found.related_url(Next);
         document(
             &format!("{searched}, page {page}"),
+            found.canonical_url().display(),
             html! {
                 h1 { (searched) }
                 p { "Page " (page) }
