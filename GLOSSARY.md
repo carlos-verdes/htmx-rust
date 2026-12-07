@@ -27,11 +27,11 @@ The preferred one among the URLs a resource is found at, given by the resource.
 _Avoid_: Self (the URL of the request), permalink
 
 **Related URL**:
-A URL a resource gives beside its canonical one, only when its state allows it: the next page of what a search found, the doctor of an appointment.
-_Avoid_: Link (what a view draws from a URL), action
+A URL that what a use case returned, a resource or an error, gives with a relation and only when its state allows it: the next page of what a search found, the doctor of an appointment.
+_Avoid_: Action
 
 **Relation**:
-What a related URL is to the resource that gives it, such as `next` or `up`. It is a type.
+What a related URL is to what gives it, such as `next` or `up`. It is a type.
 _Avoid_: Rel, link type
 
 **Route**:
