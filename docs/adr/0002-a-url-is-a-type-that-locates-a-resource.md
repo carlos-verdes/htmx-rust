@@ -16,7 +16,7 @@ A URL has one spelling, the one its type prints. A request that reaches a URL ty
 
 URLs belong to resources. A resource is located: it always gives its canonical URL, the preferred one among those it is found at, and it gives its related URLs, each with a relation (`next`, `cancel`), only when its state allows them. `self` is the URL of the request, which a resource cannot know. What a use case returns at a URL is a `Resource`, the trait that gives the canonical URL, or the app does not compile.
 
-The library sends the browser nothing about a canonical URL. How a URL is shown is presentation: the view draws `<a href>`.
+How the URLs of a resource are shown is presentation: the view draws them (`<a href>`), and the library adds nothing about them to an answer.
 
 ## Considered Options
 

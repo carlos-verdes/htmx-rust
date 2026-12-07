@@ -22,7 +22,7 @@ use crate::ResourceUrl;
 ///     }
 /// }
 ///
-/// pub struct Appointment { appointment: u64, doctor: u64 }
+/// pub struct Appointment { appointment: u64 }
 ///
 /// impl Resource for Appointment {
 ///     type CanonicalUrl = AppointmentUrl;
@@ -32,11 +32,8 @@ use crate::ResourceUrl;
 ///     }
 /// }
 ///
-/// let appointment_found_under_its_doctor = Appointment { appointment: 3, doctor: 7 };
-/// assert_eq!(
-///     appointment_found_under_its_doctor.canonical_url().display().to_string(),
-///     "/appointments/3"
-/// );
+/// let appointment = Appointment { appointment: 3 };
+/// assert_eq!(appointment.canonical_url().display().to_string(), "/appointments/3");
 /// ```
 pub trait Resource {
     type CanonicalUrl: ResourceUrl;

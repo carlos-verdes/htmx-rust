@@ -5,10 +5,10 @@ use std::{
 
 use axum::{
     Router,
-    body::{Body, to_bytes},
+    body::{Body, Bytes, to_bytes},
     http::{
         Request, StatusCode,
-        header::{CONTENT_TYPE, LOCATION},
+        header::{CONTENT_TYPE, LINK, LOCATION},
         request::Parts,
     },
     response::Response,
@@ -295,6 +295,10 @@ async fn answer_of_get(app: &Router, path: &str) -> Response {
     app.clone().oneshot(request).await.unwrap()
 }
 
+async fn body_of(response: Response) -> Bytes {
+    to_bytes(response.into_body(), usize::MAX).await.unwrap()
+}
+
 fn location(response: &Response) -> &str {
     response.headers().get(LOCATION).unwrap().to_str().unwrap()
 }
@@ -315,12 +319,12 @@ async fn get_at_a_url_answers_200_with_the_html_its_view_draws() {
         response.headers().get(CONTENT_TYPE).unwrap(),
         "text/html; charset=utf-8"
     );
-    let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
-    assert_eq!(body, "<h1>Seaside</h1>");
+    assert_eq!(body_of(response).await, "<h1>Seaside</h1>");
 }
 
 #[tokio::test]
-async fn a_view_links_to_the_canonical_url_of_a_resource_found_at_another_url() {
+async fn a_resource_found_at_another_url_is_linked_at_its_canonical_url_by_its_view_and_by_no_header()
+ {
     let app = UrlRoutes::new()
         .route_get_to::<DoctorOnDutyUrl>()
         .router()
@@ -330,8 +334,11 @@ async fn a_view_links_to_the_canonical_url_of_a_resource_found_at_another_url() 
     let response = answer_of_get(&app, "/doctor-on-duty").await;
 
     assert_eq!(response.status(), StatusCode::OK);
-    let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
-    assert_eq!(body, "<a href=\"/doctors/7\">Doctor 7</a>");
+    assert!(response.headers().get(LINK).is_none());
+    assert_eq!(
+        body_of(response).await,
+        format!("<a href=\"/doctors/{DOCTOR_ON_DUTY}\">Doctor {DOCTOR_ON_DUTY}</a>")
+    );
 }
 
 #[test]
@@ -419,8 +426,7 @@ async fn get_at_a_path_with_a_parameter_calls_the_controller_with_the_url_read_f
     let response = answer_of_get(&app, "/doctors/7").await;
 
     assert_eq!(response.status(), StatusCode::OK);
-    let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
-    assert_eq!(body, "<h1>Doctor 7</h1>");
+    assert_eq!(body_of(response).await, "<h1>Doctor 7</h1>");
     assert_eq!(clinic.doctors_asked_for(), [7]);
 }
 
