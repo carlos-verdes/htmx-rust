@@ -4,14 +4,14 @@ use crate::ResourceUrl;
 /// among the URLs it is found at.
 ///
 /// ```
-/// use htmx_rust::{Resource, ResourceUrl, ResourceUrlAsText, UrlPath};
+/// use htmx_rust::{Resource, ResourceUrl, ResourceUrlAsText, UrlPattern};
 ///
 /// pub struct AppointmentUrl { appointment: u64 }
 ///
 /// impl ResourceUrl for AppointmentUrl {
 ///     type Parameters = (u64,);
 ///
-///     const PATH: UrlPath<(u64,)> = UrlPath::ROOT.segment("appointments").parameter::<u64>();
+///     const PATTERN: UrlPattern<(u64,)> = UrlPattern::ROOT.segment("appointments").parameter::<u64>();
 ///
 ///     fn from_parameters((appointment,): (u64,)) -> Self {
 ///         Self { appointment }

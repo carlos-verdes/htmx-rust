@@ -12,52 +12,52 @@ use crate::{
 
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
 
-/// The path of a [`ResourceUrl`](crate::ResourceUrl): its segments in order, each one a text or
-/// a parameter, and the parameters its URLs write in their query. `Parameters` holds the types
-/// of its parameters, in the order they are added, as a tuple.
+/// The pattern of the URLs of a [`ResourceUrl`](crate::ResourceUrl): the segments of their path
+/// in order, each one a text or a parameter, and the parameters they write in their query.
+/// `Parameters` holds the types of its parameters, in the order they are added, as a tuple.
 ///
-/// A path is built in a `const`, one piece after another:
+/// A pattern is built in a `const`, one piece after another:
 ///
 /// ```
-/// # use htmx_rust::UrlPath;
-/// const DOCTOR: UrlPath<(u64,)> = UrlPath::ROOT.segment("doctors").parameter::<u64>();
-/// const DOCTORS_OF_A_NAME: UrlPath<(Option<String>,)> = UrlPath::ROOT
+/// # use htmx_rust::UrlPattern;
+/// const DOCTOR: UrlPattern<(u64,)> = UrlPattern::ROOT.segment("doctors").parameter::<u64>();
+/// const DOCTORS_OF_A_NAME: UrlPattern<(Option<String>,)> = UrlPattern::ROOT
 ///     .segment("doctors")
 ///     .query_parameter::<Option<String>>("name");
 /// ```
-pub struct UrlPath<Parameters = ()> {
+pub struct UrlPattern<Parameters = ()> {
     segments: Option<UrlPieces<UrlPathSegment>>,
     query_parameters: Option<UrlPieces<NamedQueryParameter>>,
     parameters: PhantomData<fn() -> Parameters>,
 }
 
-impl<Parameters> Clone for UrlPath<Parameters> {
+impl<Parameters> Clone for UrlPattern<Parameters> {
     fn clone(&self) -> Self {
         *self
     }
 }
 
-impl<Parameters> Copy for UrlPath<Parameters> {}
+impl<Parameters> Copy for UrlPattern<Parameters> {}
 
-impl<Parameters> PartialEq for UrlPath<Parameters> {
+impl<Parameters> PartialEq for UrlPattern<Parameters> {
     fn eq(&self, other: &Self) -> bool {
         self.segments == other.segments && self.query_parameters == other.query_parameters
     }
 }
 
-impl<Parameters> Eq for UrlPath<Parameters> {}
+impl<Parameters> Eq for UrlPattern<Parameters> {}
 
-impl<Parameters> fmt::Debug for UrlPath<Parameters> {
+impl<Parameters> fmt::Debug for UrlPattern<Parameters> {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter
-            .debug_struct("UrlPath")
+            .debug_struct("UrlPattern")
             .field("segments", &self.segments)
             .field("query_parameters", &self.query_parameters)
             .finish()
     }
 }
 
-/// The pieces of one kind that a path holds, when it holds at least one: the last added, and
+/// The pieces of one kind that a pattern holds, when it holds at least one: the last added, and
 /// the ones added before it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct UrlPieces<Piece: 'static> {
@@ -87,8 +87,8 @@ enum UrlPathSegment {
     Parameter { position: usize },
 }
 
-impl UrlPath {
-    /// The path `/`.
+impl UrlPattern {
+    /// The pattern of the URL `/`.
     pub const ROOT: Self = Self {
         segments: None,
         query_parameters: None,
@@ -96,10 +96,10 @@ impl UrlPath {
     };
 }
 
-impl<Parameters: 'static> UrlPath<Parameters> {
-    /// This path followed by a segment that is always `text`.
+impl<Parameters: 'static> UrlPattern<Parameters> {
+    /// This pattern followed by a segment that is always `text`.
     ///
-    /// A URL type whose path holds a `text` that is empty, `.` or `..` does not compile once a
+    /// A URL type whose pattern holds a `text` that is empty, `.` or `..` does not compile once a
     /// URL of it is printed, read or routed: a segment is never one of them
     /// ([`UrlParameter`] says why).
     pub const fn segment(&'static self, text: &'static str) -> Self {
@@ -109,8 +109,8 @@ impl<Parameters: 'static> UrlPath<Parameters> {
     const fn followed_by<ParametersAfter>(
         &'static self,
         last: UrlPathSegment,
-    ) -> UrlPath<ParametersAfter> {
-        UrlPath {
+    ) -> UrlPattern<ParametersAfter> {
+        UrlPattern {
             segments: Some(UrlPieces {
                 last,
                 before: self.segments.as_ref(),
@@ -123,8 +123,8 @@ impl<Parameters: 'static> UrlPath<Parameters> {
     const fn with_query_parameter<ParametersAfter>(
         &'static self,
         last: NamedQueryParameter,
-    ) -> UrlPath<ParametersAfter> {
-        UrlPath {
+    ) -> UrlPattern<ParametersAfter> {
+        UrlPattern {
             segments: self.segments,
             query_parameters: Some(UrlPieces {
                 last,
@@ -135,7 +135,7 @@ impl<Parameters: 'static> UrlPath<Parameters> {
     }
 }
 
-impl<Parameters> UrlPath<Parameters> {
+impl<Parameters> UrlPattern<Parameters> {
     const fn holds_a_text_segment_that_is_empty_or_dots(&self) -> bool {
         let mut segments_not_yet_looked_at = self.segments.as_ref();
         while let Some(UrlPieces { last, before }) = segments_not_yet_looked_at {
@@ -157,30 +157,30 @@ impl<Parameters> UrlPath<Parameters> {
     }
 }
 
-/// The path of a URL type, which the compiler refuses when it holds a text segment that is
-/// empty, `.` or `..`, or two query parameters of one name. A path is read, printed and routed
-/// only as one of these.
-pub(crate) struct UrlPathTheCompilerAccepts<Parameters>(UrlPath<Parameters>);
+/// The pattern of a URL type, which the compiler refuses when it holds a text segment that is
+/// empty, `.` or `..`, or two query parameters of one name. A pattern is read, printed and
+/// routed only as one of these.
+pub(crate) struct UrlPatternTheCompilerAccepts<Parameters>(UrlPattern<Parameters>);
 
-impl<Parameters: UrlParameters> UrlPathTheCompilerAccepts<Parameters> {
+impl<Parameters: UrlParameters> UrlPatternTheCompilerAccepts<Parameters> {
     pub(crate) fn of<Url: ResourceUrl<Parameters = Parameters>>() -> Self {
         const {
-            if Url::PATH.holds_a_text_segment_that_is_empty_or_dots() {
+            if Url::PATTERN.holds_a_text_segment_that_is_empty_or_dots() {
                 panic!(
-                    "the path of this URL type holds a text segment that is empty, `.` or `..`, which a segment never is"
+                    "the pattern of this URL type holds a text segment that is empty, `.` or `..`, which a segment never is"
                 );
             }
-            if Url::PATH.holds_two_query_parameters_of_one_name() {
+            if Url::PATTERN.holds_two_query_parameters_of_one_name() {
                 panic!(
-                    "the path of this URL type holds two query parameters of one name, and a URL is read with one text for each name"
+                    "the pattern of this URL type holds two query parameters of one name, and a URL is read with one text for each name"
                 );
             }
         }
-        Self(Url::PATH)
+        Self(Url::PATTERN)
     }
 
-    /// The parameters written in `path` and in `query`, when they are written as this path
-    /// says.
+    /// The parameters written in `path` and in `query`, when they are written as this
+    /// pattern says.
     pub(crate) fn parameters_in(&self, path: &str, query: Option<&str>) -> Option<Parameters> {
         let written_segments = path.strip_prefix('/')?;
         let written_query_parameters = self.written_query_parameters(query);
@@ -218,7 +218,7 @@ impl<Parameters: UrlParameters> UrlPathTheCompilerAccepts<Parameters> {
         )
     }
 
-    /// What `query` writes for each query parameter of this path.
+    /// What `query` writes for each query parameter of this pattern.
     fn written_query_parameters<'query>(
         &self,
         query: Option<&'query str>,
@@ -238,13 +238,14 @@ impl<Parameters: UrlParameters> UrlPathTheCompilerAccepts<Parameters> {
             )
     }
 
-    /// Writes this path with each parameter in its place, and its query after it.
+    /// Writes the path of this pattern with each parameter in its place, and its query after
+    /// it.
     pub(crate) fn write(
         &self,
         parameters: &Parameters::Borrowed<'_>,
         output: &mut fmt::Formatter<'_>,
     ) -> fmt::Result {
-        self.write_without_its_query(parameters, output)?;
+        self.write_path(parameters, output)?;
         let Some(query_parameters) = self.0.query_parameters else {
             return Ok(());
         };
@@ -256,22 +257,22 @@ impl<Parameters: UrlParameters> UrlPathTheCompilerAccepts<Parameters> {
         )
     }
 
-    /// Writes this path with each parameter of a segment in its place.
-    pub(crate) fn write_without_its_query(
+    /// Writes the path of this pattern with each parameter in its place.
+    pub(crate) fn write_path(
         &self,
         parameters: &Parameters::Borrowed<'_>,
         output: &mut fmt::Formatter<'_>,
     ) -> fmt::Result {
-        self.write_with_each_parameter_written_by(output, &|position, output| {
+        self.write_path_with_each_parameter_written_by(output, &|position, output| {
             Parameters::write_parameter_at(parameters, position, PrintedSegment::new(output))
         })
     }
 }
 
-impl<Parameters> UrlPathTheCompilerAccepts<Parameters> {
-    /// Writes this path with what `write_parameter_at` writes where the parameter at each
-    /// position goes, counted from the first.
-    pub(crate) fn write_with_each_parameter_written_by(
+impl<Parameters> UrlPatternTheCompilerAccepts<Parameters> {
+    /// Writes the path of this pattern with what `write_parameter_at` writes where the
+    /// parameter at each position goes, counted from the first.
+    pub(crate) fn write_path_with_each_parameter_written_by(
         &self,
         output: &mut fmt::Formatter<'_>,
         write_parameter_at: &impl Fn(usize, &mut fmt::Formatter<'_>) -> fmt::Result,
@@ -428,9 +429,9 @@ impl UrlParameter for String {
 /// segment:
 ///
 /// ```compile_fail,E0277
-/// # use htmx_rust::UrlPath;
-/// const DOCTOR: UrlPath<(Option<u64>,)> =
-///     UrlPath::ROOT.segment("doctors").parameter::<Option<u64>>();
+/// # use htmx_rust::UrlPattern;
+/// const DOCTOR: UrlPattern<(Option<u64>,)> =
+///     UrlPattern::ROOT.segment("doctors").parameter::<Option<u64>>();
 /// ```
 pub trait UrlParameterOrOptionOfOne: sealed::ParameterOrOptionOfOne + Sized + 'static {
     /// The parameter of a URL of a request that writes `text` for it.
@@ -501,7 +502,7 @@ pub trait PrintsAParameter {
     fn print(self, text: Option<impl Display>) -> fmt::Result;
 }
 
-/// The parameters of a [`UrlPath`], in order: a tuple of the types of up to four of them.
+/// The parameters of a [`UrlPattern`], in order: a tuple of the types of up to four of them.
 /// Only the library implements it.
 pub trait UrlParameters: sealed::Parameters + Sized + 'static {
     /// The same parameters, borrowed from a URL that holds them.
@@ -549,33 +550,33 @@ impl UrlParameters for () {
     }
 }
 
-macro_rules! a_url_path_takes_up_to_these_parameters {
+macro_rules! a_url_pattern_takes_up_to_these_parameters {
     ($(($before:ident, $position:literal)),*;) => {};
     (
         $(($before:ident, $position:literal)),*;
         ($last:ident, $last_position:literal)
         $(, ($after:ident, $after_position:literal))*
     ) => {
-        impl<$($before: UrlParameterOrOptionOfOne),*> UrlPath<($($before,)*)> {
-            /// This path followed by a segment that holds one more parameter.
+        impl<$($before: UrlParameterOrOptionOfOne),*> UrlPattern<($($before,)*)> {
+            /// This pattern followed by a segment that holds one more parameter.
             pub const fn parameter<$last: UrlParameter>(
                 &'static self,
-            ) -> UrlPath<($($before,)* $last,)> {
+            ) -> UrlPattern<($($before,)* $last,)> {
                 self.followed_by(UrlPathSegment::Parameter {
                     position: $last_position,
                 })
             }
 
-            /// This path with one more parameter, which its URLs write in their query as
+            /// This pattern with one more parameter, which its URLs write in their query as
             /// `name`. A URL prints its query parameters after its path, in the order they
             /// are added.
             ///
-            /// A URL type whose path holds two query parameters of one name does not compile
+            /// A URL type whose pattern holds two query parameters of one name does not compile
             /// once a URL of it is printed, read or routed.
             pub const fn query_parameter<$last: UrlParameterOrOptionOfOne>(
                 &'static self,
                 name: &'static str,
-            ) -> UrlPath<($($before,)* $last,)> {
+            ) -> UrlPattern<($($before,)* $last,)> {
                 self.with_query_parameter(NamedQueryParameter {
                     name,
                     position: $last_position,
@@ -639,14 +640,14 @@ macro_rules! a_url_path_takes_up_to_these_parameters {
             }
         }
 
-        a_url_path_takes_up_to_these_parameters!(
+        a_url_pattern_takes_up_to_these_parameters!(
             $(($before, $position),)* ($last, $last_position);
             $(($after, $after_position)),*
         );
     };
 }
 
-a_url_path_takes_up_to_these_parameters!(; (A, 0), (B, 1), (C, 2), (D, 3));
+a_url_pattern_takes_up_to_these_parameters!(; (A, 0), (B, 1), (C, 2), (D, 3));
 
 #[cfg(test)]
 mod tests {
@@ -654,18 +655,19 @@ mod tests {
 
     use proptest::prelude::*;
 
-    use super::{UrlPath, UrlPathSegment, UrlPathTheCompilerAccepts};
+    use super::{UrlPathSegment, UrlPattern, UrlPatternTheCompilerAccepts};
 
-    const DOCTORS: UrlPath = UrlPath::ROOT.segment("doctors");
-    const DOCTOR: UrlPath<(u64,)> = DOCTORS.parameter::<u64>();
+    const DOCTORS: UrlPattern = UrlPattern::ROOT.segment("doctors");
+    const DOCTOR: UrlPattern<(u64,)> = DOCTORS.parameter::<u64>();
 
     #[test]
-    fn a_path_holds_a_text_segment_that_is_empty_or_dots_wherever_that_segment_is() {
-        const EMPTY_FIRST: UrlPath = UrlPath::ROOT.segment("").segment("doctors");
-        const DOT_LAST: UrlPath = DOCTORS.segment(".");
-        const DOTS_BETWEEN: UrlPath = DOCTORS.segment("..").segment("reports");
-        const DOTS_BEFORE_A_PARAMETER: UrlPath<(u64,)> = DOCTORS.segment("..").parameter::<u64>();
-        const DOTS_AFTER_A_PARAMETER: UrlPath<(u64,)> = DOCTOR.segment("..");
+    fn a_pattern_holds_a_text_segment_that_is_empty_or_dots_wherever_that_segment_is() {
+        const EMPTY_FIRST: UrlPattern = UrlPattern::ROOT.segment("").segment("doctors");
+        const DOT_LAST: UrlPattern = DOCTORS.segment(".");
+        const DOTS_BETWEEN: UrlPattern = DOCTORS.segment("..").segment("reports");
+        const DOTS_BEFORE_A_PARAMETER: UrlPattern<(u64,)> =
+            DOCTORS.segment("..").parameter::<u64>();
+        const DOTS_AFTER_A_PARAMETER: UrlPattern<(u64,)> = DOCTOR.segment("..");
 
         assert!(EMPTY_FIRST.holds_a_text_segment_that_is_empty_or_dots());
         assert!(DOT_LAST.holds_a_text_segment_that_is_empty_or_dots());
@@ -675,12 +677,12 @@ mod tests {
     }
 
     #[test]
-    fn a_path_whose_text_segments_are_neither_empty_nor_dots_holds_none_that_is_empty_or_dots() {
-        const THREE_DOTS: UrlPath = DOCTORS.segment("...");
-        const DOT_AND_MORE: UrlPath<(u64,)> = DOCTOR.segment(".well-known").segment("..7");
-        const ONLY_SPACES: UrlPath = DOCTORS.segment("   ");
+    fn a_pattern_whose_text_segments_are_neither_empty_nor_dots_holds_none_that_is_empty_or_dots() {
+        const THREE_DOTS: UrlPattern = DOCTORS.segment("...");
+        const DOT_AND_MORE: UrlPattern<(u64,)> = DOCTOR.segment(".well-known").segment("..7");
+        const ONLY_SPACES: UrlPattern = DOCTORS.segment("   ");
 
-        assert!(!UrlPath::ROOT.holds_a_text_segment_that_is_empty_or_dots());
+        assert!(!UrlPattern::ROOT.holds_a_text_segment_that_is_empty_or_dots());
         assert!(!DOCTOR.holds_a_text_segment_that_is_empty_or_dots());
         assert!(!THREE_DOTS.holds_a_text_segment_that_is_empty_or_dots());
         assert!(!DOT_AND_MORE.holds_a_text_segment_that_is_empty_or_dots());
@@ -689,20 +691,20 @@ mod tests {
 
     proptest! {
         #[test]
-        fn a_path_holds_a_text_segment_that_is_empty_or_dots_only_when_one_of_its_texts_is_one(
+        fn a_pattern_holds_a_text_segment_that_is_empty_or_dots_only_when_one_of_its_texts_is_one(
             text_or_parameter_of_each_segment in
                 prop::collection::vec(prop::option::of("[./a]{0,3}"), 0..6),
         ) {
-            let mut path = UrlPath::ROOT;
+            let mut pattern = UrlPattern::ROOT;
             for (position, text) in text_or_parameter_of_each_segment.iter().enumerate() {
-                path = kept_until_the_tests_end(path).followed_by(match text {
+                pattern = kept_until_the_tests_end(pattern).followed_by(match text {
                     Some(text) => UrlPathSegment::Text(text.clone().leak()),
                     None => UrlPathSegment::Parameter { position },
                 });
             }
 
             prop_assert_eq!(
-                path.holds_a_text_segment_that_is_empty_or_dots(),
+                pattern.holds_a_text_segment_that_is_empty_or_dots(),
                 text_or_parameter_of_each_segment
                     .iter()
                     .any(|text| matches!(text.as_deref(), Some("" | "." | "..")))
@@ -710,23 +712,23 @@ mod tests {
         }
 
         #[test]
-        fn a_path_without_a_text_segment_that_is_empty_or_dots_reads_the_text_it_prints(
+        fn a_pattern_without_a_text_segment_that_is_empty_or_dots_reads_the_text_it_prints(
             text_of_each_segment in prop::collection::vec(any::<String>(), 0..4),
         ) {
-            let mut path = UrlPath::ROOT;
+            let mut pattern = UrlPattern::ROOT;
             for text in &text_of_each_segment {
-                path = kept_until_the_tests_end(path).segment(text.clone().leak());
+                pattern = kept_until_the_tests_end(pattern).segment(text.clone().leak());
             }
-            prop_assume!(!path.holds_a_text_segment_that_is_empty_or_dots());
-            let path = UrlPathTheCompilerAccepts(path);
+            prop_assume!(!pattern.holds_a_text_segment_that_is_empty_or_dots());
+            let pattern = UrlPatternTheCompilerAccepts(pattern);
 
-            let printed = fmt::from_fn(|output| path.write(&(), output)).to_string();
+            let printed = fmt::from_fn(|output| pattern.write(&(), output)).to_string();
 
-            prop_assert_eq!(path.parameters_in(&printed, None), Some(()));
+            prop_assert_eq!(pattern.parameters_in(&printed, None), Some(()));
         }
     }
 
-    fn kept_until_the_tests_end(path: UrlPath) -> &'static UrlPath {
-        Box::leak(Box::new(path))
+    fn kept_until_the_tests_end(pattern: UrlPattern) -> &'static UrlPattern {
+        Box::leak(Box::new(pattern))
     }
 }

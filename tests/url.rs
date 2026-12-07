@@ -1,6 +1,6 @@
 use std::fmt::Display;
 
-use htmx_rust::{ResourceUrl, ResourceUrlAsText, UrlParameter, UrlPath};
+use htmx_rust::{ResourceUrl, ResourceUrlAsText, UrlParameter, UrlPattern};
 use proptest::prelude::*;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -35,7 +35,7 @@ struct HomeUrl;
 impl ResourceUrl for HomeUrl {
     type Parameters = ();
 
-    const PATH: UrlPath = UrlPath::ROOT;
+    const PATTERN: UrlPattern = UrlPattern::ROOT;
 
     fn from_parameters((): ()) -> Self {
         Self
@@ -50,7 +50,7 @@ struct DoctorsUrl;
 impl ResourceUrl for DoctorsUrl {
     type Parameters = ();
 
-    const PATH: UrlPath = UrlPath::ROOT.segment("doctors");
+    const PATTERN: UrlPattern = UrlPattern::ROOT.segment("doctors");
 
     fn from_parameters((): ()) -> Self {
         Self
@@ -65,7 +65,7 @@ struct DoctorAppointmentUrl(DoctorUrn, AppointmentUrn);
 impl ResourceUrl for DoctorAppointmentUrl {
     type Parameters = (DoctorUrn, AppointmentUrn);
 
-    const PATH: UrlPath<Self::Parameters> = UrlPath::ROOT
+    const PATTERN: UrlPattern<Self::Parameters> = UrlPattern::ROOT
         .segment("doctors")
         .parameter::<DoctorUrn>()
         .segment("appointments")
@@ -227,7 +227,8 @@ fn a_parameter_that_gives_its_dots_one_at_a_time_prints_as_one_that_gives_them_a
     impl ResourceUrl for PrescriptionNameUrl {
         type Parameters = (PrescriptionName,);
 
-        const PATH: UrlPath<Self::Parameters> = UrlPath::ROOT.parameter::<PrescriptionName>();
+        const PATTERN: UrlPattern<Self::Parameters> =
+            UrlPattern::ROOT.parameter::<PrescriptionName>();
 
         fn from_parameters((prescription_name,): Self::Parameters) -> Self {
             Self(prescription_name)
@@ -273,7 +274,7 @@ fn a_text_segment_is_escaped_as_a_parameter_is() {
     impl ResourceUrl for OpeningHoursUrl {
         type Parameters = ();
 
-        const PATH: UrlPath = UrlPath::ROOT.segment("opening hours");
+        const PATTERN: UrlPattern = UrlPattern::ROOT.segment("opening hours");
 
         fn from_parameters((): ()) -> Self {
             Self
@@ -464,10 +465,10 @@ proptest! {
 }
 
 #[test]
-fn a_path_is_copied_compared_and_debugged_whatever_the_types_of_its_parameters() {
+fn a_pattern_is_copied_compared_and_debugged_whatever_the_types_of_its_parameters() {
     fn is_copied_compared_and_debugged(_: impl Copy + Eq + std::fmt::Debug) {}
 
-    is_copied_compared_and_debugged(DoctorAppointmentUrl::PATH);
+    is_copied_compared_and_debugged(DoctorAppointmentUrl::PATTERN);
 }
 
 #[derive(Debug, PartialEq)]
@@ -481,7 +482,7 @@ struct PrescriptionUrl {
 impl ResourceUrl for PrescriptionUrl {
     type Parameters = (u64, u64, u64, u64);
 
-    const PATH: UrlPath<Self::Parameters> = UrlPath::ROOT
+    const PATTERN: UrlPattern<Self::Parameters> = UrlPattern::ROOT
         .segment("clinics")
         .parameter::<u64>()
         .segment("doctors")

@@ -7,7 +7,7 @@ use axum::{
     response::Response,
 };
 use htmx_rust::{
-    Answer, Get, Html, Resource, ResourceUrl, ResourceUrlAsText, UrlPath, UrlRoutes, View,
+    Answer, Get, Html, Resource, ResourceUrl, ResourceUrlAsText, UrlPattern, UrlRoutes, View,
 };
 use tower::ServiceExt;
 
@@ -41,7 +41,7 @@ struct DoctorAppointmentsUrl {
 impl ResourceUrl for DoctorAppointmentsUrl {
     type Parameters = (u64, Option<String>, Option<u64>);
 
-    const PATH: UrlPath<Self::Parameters> = UrlPath::ROOT
+    const PATTERN: UrlPattern<Self::Parameters> = UrlPattern::ROOT
         .segment("doctors")
         .parameter::<u64>()
         .segment("appointments")
@@ -249,7 +249,7 @@ struct AppointmentsOfADayUrl {
 impl ResourceUrl for AppointmentsOfADayUrl {
     type Parameters = (String,);
 
-    const PATH: UrlPath<Self::Parameters> = UrlPath::ROOT
+    const PATTERN: UrlPattern<Self::Parameters> = UrlPattern::ROOT
         .segment("appointments")
         .query_parameter::<String>("day");
 
@@ -336,7 +336,7 @@ struct DoctorAppointmentsOfAPageUrl {
 impl ResourceUrl for DoctorAppointmentsOfAPageUrl {
     type Parameters = (Option<u64>, u64);
 
-    const PATH: UrlPath<Self::Parameters> = UrlPath::ROOT
+    const PATTERN: UrlPattern<Self::Parameters> = UrlPattern::ROOT
         .segment("doctors")
         .query_parameter::<Option<u64>>("page")
         .parameter::<u64>()

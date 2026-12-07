@@ -1,4 +1,4 @@
-use htmx_rust::{ResourceUrl, ResourceUrlAsText, UrlPath};
+use htmx_rust::{ResourceUrl, ResourceUrlAsText, UrlPattern};
 use proptest::prelude::*;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -10,7 +10,7 @@ struct DoctorsUrl {
 impl ResourceUrl for DoctorsUrl {
     type Parameters = (Option<String>, Option<u64>);
 
-    const PATH: UrlPath<Self::Parameters> = UrlPath::ROOT
+    const PATTERN: UrlPattern<Self::Parameters> = UrlPattern::ROOT
         .segment("doctors")
         .query_parameter::<Option<String>>("name")
         .query_parameter::<Option<u64>>("page");
@@ -45,7 +45,7 @@ struct DoctorAppointmentsOfADayUrl {
 impl ResourceUrl for DoctorAppointmentsOfADayUrl {
     type Parameters = (String, u64, Option<u64>);
 
-    const PATH: UrlPath<Self::Parameters> = UrlPath::ROOT
+    const PATTERN: UrlPattern<Self::Parameters> = UrlPattern::ROOT
         .segment("doctors")
         .query_parameter::<String>("day")
         .parameter::<u64>()

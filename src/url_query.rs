@@ -5,7 +5,7 @@ use std::{
 
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
 
-use crate::url_path::{PrintsAParameter, UrlPieces};
+use crate::url_pattern::{PrintsAParameter, UrlPieces};
 
 /// A parameter a URL writes in its query: the name it is written with, and its position among
 /// the parameters of its URL type, counted from the first.
@@ -165,7 +165,7 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{NamedQueryParameter, TextWritten, text_written_for};
-    use crate::url_path::UrlPieces;
+    use crate::url_pattern::UrlPieces;
 
     fn query_parameters(names: &[&'static str]) -> Option<UrlPieces<NamedQueryParameter>> {
         names

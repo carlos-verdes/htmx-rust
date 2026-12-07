@@ -16,7 +16,8 @@ use axum::{
 };
 
 use crate::{
-    Get, ResourceUrlAsText, UrlParameters, url::path_text, url_path::UrlPathTheCompilerAccepts,
+    Get, ResourceUrlAsText, UrlParameters, url::path_text,
+    url_pattern::UrlPatternTheCompilerAccepts,
 };
 
 /// The routes of the URL types an app answers, from which the library builds the app's router.
@@ -55,14 +56,14 @@ where
     where
         U: Get<State = S> + 'static,
     {
-        let path = UrlPathTheCompilerAccepts::of::<U>();
+        let pattern = UrlPatternTheCompilerAccepts::of::<U>();
         self.routes.push(UrlRouteGivenToAxum {
             route: UrlRoute {
                 url_type_name: type_name::<U>(),
-                path: path_with_the_type_of_each_parameter(&path),
+                path: path_with_the_type_of_each_parameter(&pattern),
                 source_location: Location::caller(),
             },
-            axum_path: axum_path(&path),
+            axum_path: axum_path(&pattern),
             method_router: routing::get(answer_get::<U>),
         });
         self
@@ -109,10 +110,10 @@ where
 /// A path as axum writes one: each parameter of a segment is its place among them between
 /// braces, so two paths that are the same but for the types of their parameters and for their
 /// query parameters are written the same.
-fn axum_path<Parameters>(path: &UrlPathTheCompilerAccepts<Parameters>) -> String {
+fn axum_path<Parameters>(pattern: &UrlPatternTheCompilerAccepts<Parameters>) -> String {
     fmt::from_fn(|output| {
         let parameters_written_so_far = Cell::new(0_usize);
-        path.write_with_each_parameter_written_by(output, &|_position, output| {
+        pattern.write_path_with_each_parameter_written_by(output, &|_position, output| {
             let place_among_the_parameters_of_segments = parameters_written_so_far.get();
             parameters_written_so_far.set(place_among_the_parameters_of_segments.saturating_add(1));
             write!(output, "{{{place_among_the_parameters_of_segments}}}")
@@ -123,10 +124,10 @@ fn axum_path<Parameters>(path: &UrlPathTheCompilerAccepts<Parameters>) -> String
 
 /// A path as an error shows it: the name of the type of each parameter between braces.
 fn path_with_the_type_of_each_parameter<Parameters: UrlParameters>(
-    path: &UrlPathTheCompilerAccepts<Parameters>,
+    pattern: &UrlPatternTheCompilerAccepts<Parameters>,
 ) -> String {
     fmt::from_fn(|output| {
-        path.write_with_each_parameter_written_by(output, &|position, output| {
+        pattern.write_path_with_each_parameter_written_by(output, &|position, output| {
             output.write_char('{')?;
             Parameters::write_type_name_of_parameter_at(position, output)?;
             output.write_char('}')
