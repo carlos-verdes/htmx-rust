@@ -1,8 +1,15 @@
 use axum::http::request::Parts;
-use htmx_rust::{Answer, Get, Html, Resource, ResourceUrl, UrlPattern, View};
-use maud::{DOCTYPE, html};
+use htmx_rust::{
+    Answer, Get, Html, RelatedUrl, Resource, ResourceUrl, ResourceUrlAsText, UrlPattern, View,
+};
+use maud::html;
 
-use crate::Clinic;
+use crate::{
+    clinic::Clinic,
+    doctors::{DoctorsSearch, DoctorsUrl},
+    document::document,
+    specialty::Specialty,
+};
 
 pub struct HomeUrl;
 
@@ -34,6 +41,7 @@ impl Get for HomeUrl {
 
 pub struct Home {
     pub clinic: &'static str,
+    pub specialties: &'static [Specialty],
 }
 
 impl Resource for Home {
@@ -44,25 +52,53 @@ impl Resource for Home {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct AllDoctors;
+
+impl RelatedUrl<AllDoctors> for Home {
+    type Url = DoctorsUrl;
+
+    fn related_url(&self, _: AllDoctors) -> Option<DoctorsUrl> {
+        Some(DoctorsUrl::of(DoctorsSearch::first_page_of(None)))
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct DoctorsOf(pub Specialty);
+
+impl RelatedUrl<DoctorsOf> for Home {
+    type Url = DoctorsUrl;
+
+    fn related_url(&self, DoctorsOf(specialty): DoctorsOf) -> Option<DoctorsUrl> {
+        self.specialties
+            .contains(&specialty)
+            .then(|| DoctorsUrl::of(DoctorsSearch::first_page_of(Some(specialty))))
+    }
+}
+
 pub struct HomeView(Home);
 
 impl View for HomeView {
     fn draw(&self) -> Html {
-        html! {
-            (DOCTYPE)
-            html lang="en" {
-                head {
-                    meta charset="utf-8";
-                    meta name="viewport" content="width=device-width, initial-scale=1";
-                    title { (self.0.clinic) }
-                }
-                body {
-                    main {
-                        h1 { (self.0.clinic) }
+        let home = &self.0;
+        document(
+            home.clinic,
+            home.canonical_url().display(),
+            html! {
+                h1 { (home.clinic) }
+                nav {
+                    ul {
+                        @if let Some(all_doctors) = home.related_url(AllDoctors) {
+                            li { a href=(all_doctors.display()) { "All doctors" } }
+                        }
+                        @for specialty in home.specialties {
+                            @if let Some(its_doctors) = home.related_url(DoctorsOf(*specialty)) {
+                                li { a href=(its_doctors.display()) { (specialty.name()) } }
+                            }
+                        }
                     }
                 }
-            }
-        }
-        .into()
+            },
+        )
     }
 }
