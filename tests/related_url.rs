@@ -1,5 +1,5 @@
 use htmx_rust::{
-    RelatedUrl, ResourceUrl, ResourceUrlAsText, UrlPath,
+    RelatedUrl, ResourceUrl, ResourceUrlAsText, UrlPattern,
     relation::{Next, Up},
 };
 
@@ -12,7 +12,7 @@ macro_rules! a_url_type_with_one_number_at {
         impl ResourceUrl for $url_type {
             type Parameters = (u64,);
 
-            const PATH: UrlPath<(u64,)> = $path;
+            const URL_PATTERN: UrlPattern<(u64,)> = $path;
 
             fn from_parameters((number,): (u64,)) -> Self {
                 Self { number }
@@ -27,15 +27,15 @@ macro_rules! a_url_type_with_one_number_at {
 
 a_url_type_with_one_number_at!(
     DoctorUrl,
-    UrlPath::ROOT.segment("doctors").parameter::<u64>()
+    UrlPattern::ROOT.segment("doctors").parameter::<u64>()
 );
 a_url_type_with_one_number_at!(
     AppointmentUrl,
-    UrlPath::ROOT.segment("appointments").parameter::<u64>()
+    UrlPattern::ROOT.segment("appointments").parameter::<u64>()
 );
 a_url_type_with_one_number_at!(
     AppointmentCancellationUrl,
-    UrlPath::ROOT
+    UrlPattern::ROOT
         .segment("appointments")
         .parameter::<u64>()
         .segment("cancellation")
@@ -46,7 +46,7 @@ struct DoctorsUrl;
 impl ResourceUrl for DoctorsUrl {
     type Parameters = ();
 
-    const PATH: UrlPath = UrlPath::ROOT.segment("doctors");
+    const URL_PATTERN: UrlPattern = UrlPattern::ROOT.segment("doctors");
 
     fn from_parameters((): ()) -> Self {
         Self

@@ -1,13 +1,17 @@
 #![doc = include_str!("../README.md")]
 
 mod answer;
+mod const_list;
 mod get;
 mod html;
 mod related_url;
 pub mod relation;
 mod resource;
 mod url;
-mod url_path;
+mod url_parameter;
+mod url_path_segment;
+mod url_pattern;
+mod url_query;
 mod url_routes;
 mod view;
 
@@ -17,6 +21,7 @@ pub use html::Html;
 pub use related_url::RelatedUrl;
 pub use resource::Resource;
 pub use url::{ResourceUrl, ResourceUrlAsText};
-pub use url_path::{UrlPath, UrlPathParameter, UrlPathParameters};
+pub use url_parameter::{UrlParameter, UrlParameterOrOptionOfOne, UrlParameters};
+pub use url_pattern::UrlPattern;
 pub use url_routes::{UrlRoutes, UrlRoutesAtOnePlace};
 pub use view::View;

@@ -1,17 +1,17 @@
 use std::fmt::Display;
 
-use htmx_rust::{ResourceUrl, ResourceUrlAsText, UrlPath, UrlPathParameter};
+use htmx_rust::{ResourceUrl, ResourceUrlAsText, UrlParameter, UrlPattern};
 use proptest::prelude::*;
 
 #[derive(Debug, Clone, PartialEq)]
 struct DoctorUrn(u64);
 
-impl UrlPathParameter for DoctorUrn {
-    fn from_url_path_segment(segment: &str) -> Option<Self> {
+impl UrlParameter for DoctorUrn {
+    fn from_url_text(segment: &str) -> Option<Self> {
         segment.parse().ok().map(Self)
     }
 
-    fn url_path_segment(&self) -> impl Display {
+    fn url_text(&self) -> impl Display {
         self.0
     }
 }
@@ -19,12 +19,12 @@ impl UrlPathParameter for DoctorUrn {
 #[derive(Debug, Clone, PartialEq)]
 struct AppointmentUrn(String);
 
-impl UrlPathParameter for AppointmentUrn {
-    fn from_url_path_segment(segment: &str) -> Option<Self> {
+impl UrlParameter for AppointmentUrn {
+    fn from_url_text(segment: &str) -> Option<Self> {
         Some(Self(segment.to_owned()))
     }
 
-    fn url_path_segment(&self) -> impl Display {
+    fn url_text(&self) -> impl Display {
         &self.0
     }
 }
@@ -35,7 +35,7 @@ struct HomeUrl;
 impl ResourceUrl for HomeUrl {
     type Parameters = ();
 
-    const PATH: UrlPath = UrlPath::ROOT;
+    const URL_PATTERN: UrlPattern = UrlPattern::ROOT;
 
     fn from_parameters((): ()) -> Self {
         Self
@@ -50,7 +50,7 @@ struct DoctorsUrl;
 impl ResourceUrl for DoctorsUrl {
     type Parameters = ();
 
-    const PATH: UrlPath = UrlPath::ROOT.segment("doctors");
+    const URL_PATTERN: UrlPattern = UrlPattern::ROOT.segment("doctors");
 
     fn from_parameters((): ()) -> Self {
         Self
@@ -65,7 +65,7 @@ struct DoctorAppointmentUrl(DoctorUrn, AppointmentUrn);
 impl ResourceUrl for DoctorAppointmentUrl {
     type Parameters = (DoctorUrn, AppointmentUrn);
 
-    const PATH: UrlPath<Self::Parameters> = UrlPath::ROOT
+    const URL_PATTERN: UrlPattern<Self::Parameters> = UrlPattern::ROOT
         .segment("doctors")
         .parameter::<DoctorUrn>()
         .segment("appointments")
@@ -212,12 +212,12 @@ fn a_parameter_that_gives_its_dots_one_at_a_time_prints_as_one_that_gives_them_a
     #[derive(Debug, PartialEq)]
     struct PrescriptionName(String);
 
-    impl UrlPathParameter for PrescriptionName {
-        fn from_url_path_segment(segment: &str) -> Option<Self> {
+    impl UrlParameter for PrescriptionName {
+        fn from_url_text(segment: &str) -> Option<Self> {
             Some(Self(segment.to_owned()))
         }
 
-        fn url_path_segment(&self) -> impl Display {
+        fn url_text(&self) -> impl Display {
             EachCharacterAlone(&self.0)
         }
     }
@@ -227,7 +227,8 @@ fn a_parameter_that_gives_its_dots_one_at_a_time_prints_as_one_that_gives_them_a
     impl ResourceUrl for PrescriptionNameUrl {
         type Parameters = (PrescriptionName,);
 
-        const PATH: UrlPath<Self::Parameters> = UrlPath::ROOT.parameter::<PrescriptionName>();
+        const URL_PATTERN: UrlPattern<Self::Parameters> =
+            UrlPattern::ROOT.parameter::<PrescriptionName>();
 
         fn from_parameters((prescription_name,): Self::Parameters) -> Self {
             Self(prescription_name)
@@ -273,7 +274,7 @@ fn a_text_segment_is_escaped_as_a_parameter_is() {
     impl ResourceUrl for OpeningHoursUrl {
         type Parameters = ();
 
-        const PATH: UrlPath = UrlPath::ROOT.segment("opening hours");
+        const URL_PATTERN: UrlPattern = UrlPattern::ROOT.segment("opening hours");
 
         fn from_parameters((): ()) -> Self {
             Self
@@ -419,11 +420,11 @@ proptest! {
 }
 
 #[test]
-fn a_url_prints_exactly_its_own_text_and_no_other_spelling_that_reads_as_it() {
+fn a_url_prints_its_path_as_its_own_text_and_no_other_spelling_that_reads_as_it() {
     let url = doctor_appointment_url(7, "a/b");
 
-    assert!(url.prints_exactly("/doctors/7/appointments/a%2Fb"));
-    assert!(HomeUrl.prints_exactly("/"));
+    assert!(url.prints_its_path_as("/doctors/7/appointments/a%2Fb"));
+    assert!(HomeUrl.prints_its_path_as("/"));
 
     for another_spelling in [
         "/doctors/007/appointments/a%2Fb",
@@ -436,13 +437,16 @@ fn a_url_prints_exactly_its_own_text_and_no_other_spelling_that_reads_as_it() {
             Some(&url),
             "{another_spelling}"
         );
-        assert!(!url.prints_exactly(another_spelling), "{another_spelling}");
+        assert!(
+            !url.prints_its_path_as(another_spelling),
+            "{another_spelling}"
+        );
     }
 }
 
 proptest! {
     #[test]
-    fn a_url_prints_exactly_a_text_only_when_that_text_equals_what_it_displays(
+    fn a_url_with_no_query_prints_its_path_as_a_text_only_when_that_text_equals_what_it_displays(
         doctor in any::<u64>(),
         appointment in a_text_of_a_parameter(),
         any_text in ".*",
@@ -455,16 +459,16 @@ proptest! {
         let printed_and_more = format!("{printed}{text_added}");
 
         for text in [&printed, &printed_cut_short, &printed_and_more, &any_text] {
-            prop_assert_eq!(url.prints_exactly(text), *text == printed, "{}", text);
+            prop_assert_eq!(url.prints_its_path_as(text), *text == printed, "{}", text);
         }
     }
 }
 
 #[test]
-fn a_path_is_copied_compared_and_debugged_whatever_the_types_of_its_parameters() {
+fn a_pattern_is_copied_compared_and_debugged_whatever_the_types_of_its_parameters() {
     fn is_copied_compared_and_debugged(_: impl Copy + Eq + std::fmt::Debug) {}
 
-    is_copied_compared_and_debugged(DoctorAppointmentUrl::PATH);
+    is_copied_compared_and_debugged(DoctorAppointmentUrl::URL_PATTERN);
 }
 
 #[derive(Debug, PartialEq)]
@@ -478,7 +482,7 @@ struct PrescriptionUrl {
 impl ResourceUrl for PrescriptionUrl {
     type Parameters = (u64, u64, u64, u64);
 
-    const PATH: UrlPath<Self::Parameters> = UrlPath::ROOT
+    const URL_PATTERN: UrlPattern<Self::Parameters> = UrlPattern::ROOT
         .segment("clinics")
         .parameter::<u64>()
         .segment("doctors")

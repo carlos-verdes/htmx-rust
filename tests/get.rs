@@ -14,7 +14,7 @@ use axum::{
     response::Response,
 };
 use htmx_rust::{
-    Answer, Get, Html, Resource, ResourceUrl, ResourceUrlAsText, UrlPath, UrlPathParameter,
+    Answer, Get, Html, Resource, ResourceUrl, ResourceUrlAsText, UrlParameter, UrlPattern,
     UrlRoutes, View,
 };
 use proptest::prelude::*;
@@ -67,13 +67,13 @@ impl View for HomeView {
 }
 
 macro_rules! a_url_type_with_no_parameter_at {
-    ($url_type:ident, $path:expr) => {
+    ($url_type:ident, $pattern:expr) => {
         struct $url_type;
 
         impl ResourceUrl for $url_type {
             type Parameters = ();
 
-            const PATH: UrlPath = $path;
+            const URL_PATTERN: UrlPattern = $pattern;
 
             fn from_parameters((): ()) -> Self {
                 Self
@@ -84,7 +84,7 @@ macro_rules! a_url_type_with_no_parameter_at {
     };
 }
 
-a_url_type_with_no_parameter_at!(HomeUrl, UrlPath::ROOT);
+a_url_type_with_no_parameter_at!(HomeUrl, UrlPattern::ROOT);
 
 impl Get for HomeUrl {
     type State = Clinic;
@@ -103,8 +103,8 @@ impl Get for HomeUrl {
 }
 
 macro_rules! a_url_type_answered_as_the_home_at {
-    ($url_type:ident, $path:expr) => {
-        a_url_type_with_no_parameter_at!($url_type, $path);
+    ($url_type:ident, $pattern:expr) => {
+        a_url_type_with_no_parameter_at!($url_type, $pattern);
 
         impl Get for $url_type {
             type State = Clinic;
@@ -122,13 +122,13 @@ macro_rules! a_url_type_answered_as_the_home_at {
     };
 }
 
-a_url_type_answered_as_the_home_at!(SecondHomeUrl, UrlPath::ROOT);
+a_url_type_answered_as_the_home_at!(SecondHomeUrl, UrlPattern::ROOT);
 a_url_type_answered_as_the_home_at!(
     NewDoctorUrl,
-    UrlPath::ROOT.segment("doctors").segment("new")
+    UrlPattern::ROOT.segment("doctors").segment("new")
 );
-a_url_type_answered_as_the_home_at!(OpeningHoursUrl, UrlPath::ROOT.segment(":opening-hours"));
-a_url_type_answered_as_the_home_at!(ThreeSpacesUrl, UrlPath::ROOT.segment("   "));
+a_url_type_answered_as_the_home_at!(OpeningHoursUrl, UrlPattern::ROOT.segment(":opening-hours"));
+a_url_type_answered_as_the_home_at!(ThreeSpacesUrl, UrlPattern::ROOT.segment("   "));
 
 struct Doctor {
     number: u64,
@@ -170,18 +170,18 @@ impl Display for TextThatFailsToPrint {
     }
 }
 
-impl UrlPathParameter for UrnThatFailsToPrint {
-    fn from_url_path_segment(segment: &str) -> Option<Self> {
+impl UrlParameter for UrnThatFailsToPrint {
+    fn from_url_text(segment: &str) -> Option<Self> {
         segment.parse().ok().map(Self)
     }
 
-    fn url_path_segment(&self) -> impl Display {
+    fn url_text(&self) -> impl Display {
         TextThatFailsToPrint
     }
 }
 
 macro_rules! a_url_type_answered_as_the_doctor_of_its_parameter_at {
-    ($url_type:ident, $parameter:ty, $path:expr) => {
+    ($url_type:ident, $parameter:ty, $pattern:expr) => {
         struct $url_type {
             doctor: $parameter,
         }
@@ -189,7 +189,7 @@ macro_rules! a_url_type_answered_as_the_doctor_of_its_parameter_at {
         impl ResourceUrl for $url_type {
             type Parameters = ($parameter,);
 
-            const PATH: UrlPath<Self::Parameters> = $path;
+            const URL_PATTERN: UrlPattern<Self::Parameters> = $pattern;
 
             fn from_parameters((doctor,): Self::Parameters) -> Self {
                 Self { doctor }
@@ -219,24 +219,24 @@ macro_rules! a_url_type_answered_as_the_doctor_of_its_parameter_at {
 a_url_type_answered_as_the_doctor_of_its_parameter_at!(
     DoctorUrl,
     u64,
-    UrlPath::ROOT.segment("doctors").parameter::<u64>()
+    UrlPattern::ROOT.segment("doctors").parameter::<u64>()
 );
 a_url_type_answered_as_the_doctor_of_its_parameter_at!(
     SurgeonUrl,
     u64,
-    UrlPath::ROOT.segment("doctors").parameter::<u64>()
+    UrlPattern::ROOT.segment("doctors").parameter::<u64>()
 );
 a_url_type_answered_as_the_doctor_of_its_parameter_at!(
     DoctorWhoseUrnFailsToPrintUrl,
     UrnThatFailsToPrint,
-    UrlPath::ROOT
+    UrlPattern::ROOT
         .segment("doctors-whose-urn-fails-to-print")
         .parameter::<UrnThatFailsToPrint>()
 );
 
 const DOCTOR_ON_DUTY: u64 = 7;
 
-a_url_type_with_no_parameter_at!(DoctorOnDutyUrl, UrlPath::ROOT.segment("doctor-on-duty"));
+a_url_type_with_no_parameter_at!(DoctorOnDutyUrl, UrlPattern::ROOT.segment("doctor-on-duty"));
 
 struct LinkToDoctorView(Doctor);
 

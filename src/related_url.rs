@@ -5,14 +5,14 @@ use crate::ResourceUrl;
 /// relation: one of [`relation`](crate::relation), or a type of the app.
 ///
 /// ```
-/// use htmx_rust::{RelatedUrl, ResourceUrl, ResourceUrlAsText, UrlPath, relation::Up};
+/// use htmx_rust::{RelatedUrl, ResourceUrl, ResourceUrlAsText, UrlPattern, relation::Up};
 ///
 /// pub struct DoctorUrl { doctor: u64 }
 ///
 /// impl ResourceUrl for DoctorUrl {
 ///     type Parameters = (u64,);
 ///
-///     const PATH: UrlPath<(u64,)> = UrlPath::ROOT.segment("doctors").parameter::<u64>();
+///     const URL_PATTERN: UrlPattern<(u64,)> = UrlPattern::ROOT.segment("doctors").parameter::<u64>();
 ///
 ///     fn from_parameters((doctor,): (u64,)) -> Self {
 ///         Self { doctor }
@@ -40,11 +40,11 @@ use crate::ResourceUrl;
 /// A resource asked for a relation it does not have does not compile:
 ///
 /// ```compile_fail,E0308
-/// # use htmx_rust::{RelatedUrl, ResourceUrl, UrlPath, relation::{Next, Up}};
+/// # use htmx_rust::{RelatedUrl, ResourceUrl, UrlPattern, relation::{Next, Up}};
 /// # pub struct DoctorsUrl;
 /// # impl ResourceUrl for DoctorsUrl {
 /// #     type Parameters = ();
-/// #     const PATH: UrlPath = UrlPath::ROOT.segment("doctors");
+/// #     const URL_PATTERN: UrlPattern = UrlPattern::ROOT.segment("doctors");
 /// #     fn from_parameters((): ()) -> Self { Self }
 /// #     fn parameters(&self) {}
 /// # }

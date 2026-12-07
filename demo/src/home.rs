@@ -1,5 +1,5 @@
 use axum::http::request::Parts;
-use htmx_rust::{Answer, Get, Html, Resource, ResourceUrl, UrlPath, View};
+use htmx_rust::{Answer, Get, Html, Resource, ResourceUrl, UrlPattern, View};
 use maud::{DOCTYPE, html};
 
 use crate::Clinic;
@@ -9,7 +9,7 @@ pub struct HomeUrl;
 impl ResourceUrl for HomeUrl {
     type Parameters = ();
 
-    const PATH: UrlPath = UrlPath::ROOT;
+    const URL_PATTERN: UrlPattern = UrlPattern::ROOT;
 
     fn from_parameters((): ()) -> Self {
         Self

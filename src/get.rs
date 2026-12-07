@@ -8,14 +8,14 @@ use crate::{Answer, Resource, ResourceUrl, View};
 ///
 /// ```compile_fail,E0277
 /// use axum::http::request::Parts;
-/// use htmx_rust::{Answer, Get, Html, ResourceUrl, UrlPath, View};
+/// use htmx_rust::{Answer, Get, Html, ResourceUrl, UrlPattern, View};
 ///
 /// pub struct DoctorsUrl;
 ///
 /// impl ResourceUrl for DoctorsUrl {
 ///     type Parameters = ();
 ///
-///     const PATH: UrlPath = UrlPath::ROOT.segment("doctors");
+///     const URL_PATTERN: UrlPattern = UrlPattern::ROOT.segment("doctors");
 ///
 ///     fn from_parameters((): ()) -> Self {
 ///         Self
