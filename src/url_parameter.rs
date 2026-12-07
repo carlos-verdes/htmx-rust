@@ -1,6 +1,10 @@
 use std::{
     borrow::Cow,
     fmt::{self, Display, Write},
+    num::{
+        NonZeroI8, NonZeroI16, NonZeroI32, NonZeroI64, NonZeroI128, NonZeroIsize, NonZeroU8,
+        NonZeroU16, NonZeroU32, NonZeroU64, NonZeroU128, NonZeroUsize,
+    },
 };
 
 /// The type of a parameter of a URL: it says how a parameter is read from text and how it is
@@ -12,6 +16,8 @@ use std::{
 /// (`//doctors`) as a link to another site. So a path that holds one of them reads as no URL,
 /// and a parameter that gives one of them is printed as `%FF`, a segment that reads as no URL:
 /// its link finds nothing, and nothing else.
+///
+/// The integers, the integers that are never zero (`NonZeroU64`) and `String` are parameters.
 pub trait UrlParameter: Sized + 'static {
     /// The parameter written as `text`, when `text` is one.
     fn from_url_text(text: &str) -> Option<Self>;
@@ -35,7 +41,30 @@ macro_rules! an_integer_is_a_url_parameter {
 }
 
 an_integer_is_a_url_parameter!(
-    u8, u16, u32, u64, u128, usize, i8, i16, i32, i64, i128, isize
+    u8,
+    u16,
+    u32,
+    u64,
+    u128,
+    usize,
+    i8,
+    i16,
+    i32,
+    i64,
+    i128,
+    isize,
+    NonZeroU8,
+    NonZeroU16,
+    NonZeroU32,
+    NonZeroU64,
+    NonZeroU128,
+    NonZeroUsize,
+    NonZeroI8,
+    NonZeroI16,
+    NonZeroI32,
+    NonZeroI64,
+    NonZeroI128,
+    NonZeroIsize
 );
 
 impl UrlParameter for String {
