@@ -3,6 +3,7 @@ mod doctor;
 mod doctors;
 mod document;
 mod home;
+mod page_number;
 mod specialty;
 #[cfg(test)]
 mod tests;

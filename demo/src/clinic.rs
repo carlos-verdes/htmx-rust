@@ -1,9 +1,8 @@
-use std::num::NonZeroU64;
-
 use crate::{
     doctor::Doctor,
     doctors::DoctorsFound,
     home::Home,
+    page_number::PageNumber,
     specialty::Specialty::{self, Cardiology, Dermatology, Paediatrics},
 };
 
@@ -17,10 +16,11 @@ pub struct Clinic {
 
 impl Clinic {
     pub fn seaside() -> Self {
-        Self {
-            name: "Seaside Clinic",
-            doctors: &DOCTORS_OF_SEASIDE,
-        }
+        Self::with_doctors("Seaside Clinic", &DOCTORS_OF_SEASIDE)
+    }
+
+    pub fn with_doctors(name: &'static str, doctors: &'static [Doctor]) -> Self {
+        Self { name, doctors }
     }
 
     pub async fn home(&self) -> Home {
@@ -33,14 +33,13 @@ impl Clinic {
     pub async fn find_doctors(
         &self,
         specialty: Option<Specialty>,
-        page: NonZeroU64,
+        page: PageNumber,
     ) -> DoctorsFound {
-        let pages_before = usize::try_from(page.get().saturating_sub(1)).unwrap_or(usize::MAX);
         let mut from_this_page_on = self
             .doctors
             .iter()
             .filter(|doctor| specialty.is_none_or(|specialty| doctor.specialty == specialty))
-            .skip(pages_before.saturating_mul(DOCTORS_ON_A_PAGE));
+            .skip(page.pages_before().saturating_mul(DOCTORS_ON_A_PAGE));
         let doctors = from_this_page_on
             .by_ref()
             .take(DOCTORS_ON_A_PAGE)
@@ -56,20 +55,12 @@ impl Clinic {
 }
 
 const DOCTORS_OF_SEASIDE: [Doctor; 8] = [
-    doctor(1, "Amal Haddad", Cardiology),
-    doctor(2, "Bruno Costa", Dermatology),
-    doctor(3, "Chen Wei", Paediatrics),
-    doctor(4, "Dana Novak", Cardiology),
-    doctor(5, "Elif Kaya", Paediatrics),
-    doctor(6, "Farah Khan", Cardiology),
-    doctor(7, "Goran Petrov", Dermatology),
-    doctor(8, "Hana Sato", Cardiology),
+    Doctor::new(1, "Amal Haddad", Cardiology),
+    Doctor::new(2, "Bruno Costa", Dermatology),
+    Doctor::new(3, "Chen Wei", Paediatrics),
+    Doctor::new(4, "Dana Novak", Cardiology),
+    Doctor::new(5, "Elif Kaya", Dermatology),
+    Doctor::new(6, "Farah Khan", Cardiology),
+    Doctor::new(7, "Goran Petrov", Dermatology),
+    Doctor::new(8, "Hana Sato", Cardiology),
 ];
-
-const fn doctor(doctor: u64, name: &'static str, specialty: Specialty) -> Doctor {
-    Doctor {
-        doctor,
-        name,
-        specialty,
-    }
-}

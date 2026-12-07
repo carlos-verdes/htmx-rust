@@ -1,6 +1,6 @@
-use std::num::NonZeroU64;
+use std::num::{NonZeroI64, NonZeroU64};
 
-use htmx_rust::{ResourceUrl, ResourceUrlAsText, UrlPattern};
+use htmx_rust::{ResourceUrl, ResourceUrlAsText, UrlParameter, UrlPattern};
 use proptest::prelude::*;
 
 #[derive(Debug, PartialEq)]
@@ -58,17 +58,30 @@ proptest! {
     }
 
     #[test]
-    fn a_url_with_parameters_that_are_never_zero_reads_what_it_prints(
+    fn a_url_with_parameters_that_are_never_zero_is_read_from_the_text_of_their_integers(
         doctor in any::<NonZeroU64>(),
         page in any::<Option<NonZeroU64>>(),
     ) {
-        let url = DoctorAppointmentsUrl { doctor, page };
-        let printed = url.display().to_string();
-        let (path, query) = match printed.split_once('?') {
-            Some((path, query)) => (path, Some(query)),
-            None => (printed.as_str(), None),
-        };
+        let path = format!("/doctors/{}/appointments", doctor.get());
+        let query = page.map(|page| format!("page={}", page.get()));
 
-        prop_assert_eq!(DoctorAppointmentsUrl::from_path_and_query(path, query), Some(url));
+        prop_assert_eq!(
+            DoctorAppointmentsUrl::from_path_and_query(&path, query.as_deref()),
+            Some(DoctorAppointmentsUrl { doctor, page })
+        );
+    }
+
+    #[test]
+    fn a_text_reads_as_an_integer_that_is_never_zero_when_it_reads_as_an_integer_other_than_zero(
+        text in "[+-]?0{0,3}[0-9]{0,21}|\\PC{0,4}",
+    ) {
+        prop_assert_eq!(
+            NonZeroU64::from_url_text(&text),
+            u64::from_url_text(&text).and_then(NonZeroU64::new)
+        );
+        prop_assert_eq!(
+            NonZeroI64::from_url_text(&text),
+            i64::from_url_text(&text).and_then(NonZeroI64::new)
+        );
     }
 }

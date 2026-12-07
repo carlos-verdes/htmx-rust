@@ -4,7 +4,24 @@ use axum::{
 };
 use tower::ServiceExt;
 
-use crate::{clinic::Clinic, router_of};
+use crate::{
+    clinic::Clinic,
+    doctor::Doctor,
+    router_of,
+    specialty::Specialty::{Cardiology, Dermatology},
+};
+
+/// A page holds three doctors: the cardiologists fill one page and start another, the
+/// dermatologists fill one page, and no doctor is a paediatrician.
+const DOCTORS: [Doctor; 7] = [
+    Doctor::new(1, "Amal Haddad", Cardiology),
+    Doctor::new(2, "Bruno Costa", Dermatology),
+    Doctor::new(3, "Chen Wei", Cardiology),
+    Doctor::new(4, "Dana Novak", Dermatology),
+    Doctor::new(5, "Elif Kaya", Cardiology),
+    Doctor::new(6, "Farah Khan", Dermatology),
+    Doctor::new(7, "Goran Petrov", Cardiology),
+];
 
 #[derive(Debug, PartialEq)]
 struct Link {
@@ -49,7 +66,7 @@ fn links_drawn_in(html: &str) -> Vec<Link> {
 
 async fn answer_of_get(url: &str) -> (StatusCode, String) {
     let request = Request::get(url).body(Body::empty()).unwrap();
-    let response = router_of(Clinic::seaside())
+    let response = router_of(Clinic::with_doctors("Seaside Clinic", &DOCTORS))
         .unwrap()
         .oneshot(request)
         .await
@@ -109,9 +126,23 @@ async fn a_search_links_to_the_canonical_url_of_each_doctor_of_its_page_and_to_t
         links_drawn_at("/doctors?specialty=cardiology").await,
         [
             link("/doctors/1", "Amal Haddad"),
-            link("/doctors/4", "Dana Novak"),
-            link("/doctors/6", "Farah Khan"),
+            link("/doctors/3", "Chen Wei"),
+            link("/doctors/5", "Elif Kaya"),
             link_with_relation("next", "/doctors?specialty=cardiology&page=2", "Next"),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn a_page_between_the_first_and_the_last_links_to_the_previous_and_to_the_next() {
+    assert_eq!(
+        links_drawn_at("/doctors?page=2").await,
+        [
+            link("/doctors/4", "Dana Novak"),
+            link("/doctors/5", "Elif Kaya"),
+            link("/doctors/6", "Farah Khan"),
+            link_with_relation("prev", "/doctors", "Previous"),
+            link_with_relation("next", "/doctors?page=3", "Next"),
         ]
     );
 }
@@ -122,7 +153,6 @@ async fn the_last_page_of_a_search_links_to_the_previous_page_and_to_no_next_one
         links_drawn_at("/doctors?page=3").await,
         [
             link("/doctors/7", "Goran Petrov"),
-            link("/doctors/8", "Hana Sato"),
             link_with_relation("prev", "/doctors?page=2", "Previous"),
         ]
     );
@@ -158,7 +188,6 @@ async fn following_next_from_the_first_page_finds_every_doctor_once() {
             link("/doctors/5", "Elif Kaya"),
             link("/doctors/6", "Farah Khan"),
             link("/doctors/7", "Goran Petrov"),
-            link("/doctors/8", "Hana Sato"),
         ]
     );
 }
@@ -169,22 +198,28 @@ async fn following_next_from_the_search_of_a_specialty_finds_only_its_doctors_ea
         doctors_found_by_following_next_from("/doctors?specialty=cardiology").await,
         [
             link("/doctors/1", "Amal Haddad"),
-            link("/doctors/4", "Dana Novak"),
-            link("/doctors/6", "Farah Khan"),
-            link("/doctors/8", "Hana Sato"),
+            link("/doctors/3", "Chen Wei"),
+            link("/doctors/5", "Elif Kaya"),
+            link("/doctors/7", "Goran Petrov"),
         ]
     );
 }
 
 #[tokio::test]
-async fn a_search_whose_doctors_fill_one_page_links_to_no_other_page() {
+async fn a_search_whose_doctors_fill_exactly_one_page_links_to_no_other_page() {
     assert_eq!(
         links_drawn_at("/doctors?specialty=dermatology").await,
         [
             link("/doctors/2", "Bruno Costa"),
-            link("/doctors/7", "Goran Petrov"),
+            link("/doctors/4", "Dana Novak"),
+            link("/doctors/6", "Farah Khan"),
         ]
     );
+}
+
+#[tokio::test]
+async fn a_search_that_finds_no_doctor_answers_200_with_no_link() {
+    assert_eq!(links_drawn_at("/doctors?specialty=paediatrics").await, []);
 }
 
 #[tokio::test]

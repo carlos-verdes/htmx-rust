@@ -1,8 +1,6 @@
 use std::fmt::Display;
 
-use htmx_rust::{Resource, UrlParameter};
-
-use crate::doctors::DoctorsUrl;
+use htmx_rust::UrlParameter;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Specialty {
@@ -40,14 +38,5 @@ impl UrlParameter for Specialty {
 
     fn url_text(&self) -> impl Display {
         self.text_in_a_url()
-    }
-}
-
-/// A specialty is found where its doctors are.
-impl Resource for Specialty {
-    type CanonicalUrl = DoctorsUrl;
-
-    fn canonical_url(&self) -> DoctorsUrl {
-        DoctorsUrl::of_the_first_page(Some(*self))
     }
 }

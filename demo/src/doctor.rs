@@ -2,7 +2,6 @@ use htmx_rust::{Resource, ResourceUrl, UrlPattern};
 
 use crate::specialty::Specialty;
 
-/// No controller answers it yet: a doctor that does not exist needs an answer that is not `200`.
 pub struct DoctorUrl {
     doctor: u64,
 }
@@ -27,6 +26,16 @@ pub struct Doctor {
     pub doctor: u64,
     pub name: &'static str,
     pub specialty: Specialty,
+}
+
+impl Doctor {
+    pub const fn new(doctor: u64, name: &'static str, specialty: Specialty) -> Self {
+        Self {
+            doctor,
+            name,
+            specialty,
+        }
+    }
 }
 
 impl Resource for Doctor {
