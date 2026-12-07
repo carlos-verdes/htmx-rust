@@ -22,6 +22,10 @@ _Avoid_: Variable, capture
 What a URL locates, as a use case returns it: a read model, an aggregate, an entity.
 _Avoid_: Model, data, props
 
+**Canonical URL**:
+The preferred one among the URLs a resource is found at, given by the resource.
+_Avoid_: Self (the URL of the request), permalink
+
 **Route**:
 What an app gives the library for each URL type it answers: the type, at its path, with what answers each method there.
 _Avoid_: Mapping, binding, registration

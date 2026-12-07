@@ -14,7 +14,8 @@ use axum::{
     response::Response,
 };
 use htmx_rust::{
-    Answer, Get, Html, ResourceUrl, ResourceUrlAsText, UrlPath, UrlPathParameter, UrlRoutes, View,
+    Answer, Get, Html, Resource, ResourceUrl, ResourceUrlAsText, UrlPath, UrlPathParameter,
+    UrlRoutes, View,
 };
 use proptest::prelude::*;
 use tower::ServiceExt;
@@ -47,6 +48,14 @@ impl Clinic {
 
 struct Home {
     clinic: &'static str,
+}
+
+impl Resource for Home {
+    type CanonicalUrl = HomeUrl;
+
+    fn canonical_url(&self) -> HomeUrl {
+        HomeUrl
+    }
 }
 
 struct HomeView(Home);
@@ -129,6 +138,16 @@ a_url_type_answered_as_the_home_at!(ThreeSpacesUrl, UrlPath::ROOT.segment("   ")
 
 struct Doctor {
     number: u64,
+}
+
+impl Resource for Doctor {
+    type CanonicalUrl = DoctorUrl;
+
+    fn canonical_url(&self) -> DoctorUrl {
+        DoctorUrl {
+            doctor: self.number,
+        }
+    }
 }
 
 struct DoctorView(Doctor);
@@ -221,6 +240,48 @@ a_url_type_answered_as_the_doctor_of_its_parameter_at!(
         .parameter::<UrnThatFailsToPrint>()
 );
 
+const DOCTOR_ON_DUTY: u64 = 7;
+
+struct DoctorOnDutyUrl;
+
+impl ResourceUrl for DoctorOnDutyUrl {
+    type Parameters = ();
+
+    const PATH: UrlPath = UrlPath::ROOT.segment("doctor-on-duty");
+
+    fn from_parameters((): ()) -> Self {
+        Self
+    }
+
+    fn parameters(&self) {}
+}
+
+struct LinkToDoctorView(Doctor);
+
+impl View for LinkToDoctorView {
+    fn draw(&self) -> Html {
+        Html::trusted(format!(
+            "<a href=\"{}\">Doctor {}</a>",
+            self.0.canonical_url().display(),
+            self.0.number
+        ))
+    }
+}
+
+impl Get for DoctorOnDutyUrl {
+    type State = Clinic;
+    type Resource = Doctor;
+    type View = LinkToDoctorView;
+
+    async fn get(self, _request: &Parts, clinic: &Clinic) -> Doctor {
+        clinic.ask_for_doctor(DOCTOR_ON_DUTY)
+    }
+
+    fn present(doctor: Doctor) -> Answer<LinkToDoctorView> {
+        Answer::ok(LinkToDoctorView(doctor))
+    }
+}
+
 fn app_that_answers_a_doctor(clinic: &Clinic) -> Router {
     UrlRoutes::new()
         .route_get_to::<DoctorUrl>()
@@ -256,6 +317,21 @@ async fn get_at_a_url_answers_200_with_the_html_its_view_draws() {
     );
     let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
     assert_eq!(body, "<h1>Seaside</h1>");
+}
+
+#[tokio::test]
+async fn a_view_links_to_the_canonical_url_of_a_resource_found_at_another_url() {
+    let app = UrlRoutes::new()
+        .route_get_to::<DoctorOnDutyUrl>()
+        .router()
+        .unwrap()
+        .with_state(Clinic::seaside());
+
+    let response = answer_of_get(&app, "/doctor-on-duty").await;
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    assert_eq!(body, "<a href=\"/doctors/7\">Doctor 7</a>");
 }
 
 #[test]
