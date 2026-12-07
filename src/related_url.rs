@@ -12,7 +12,7 @@ use crate::ResourceUrl;
 /// impl ResourceUrl for DoctorUrl {
 ///     type Parameters = (u64,);
 ///
-///     const PATTERN: UrlPattern<(u64,)> = UrlPattern::ROOT.segment("doctors").parameter::<u64>();
+///     const URL_PATTERN: UrlPattern<(u64,)> = UrlPattern::ROOT.segment("doctors").parameter::<u64>();
 ///
 ///     fn from_parameters((doctor,): (u64,)) -> Self {
 ///         Self { doctor }
@@ -44,7 +44,7 @@ use crate::ResourceUrl;
 /// # pub struct DoctorsUrl;
 /// # impl ResourceUrl for DoctorsUrl {
 /// #     type Parameters = ();
-/// #     const PATTERN: UrlPattern = UrlPattern::ROOT.segment("doctors");
+/// #     const URL_PATTERN: UrlPattern = UrlPattern::ROOT.segment("doctors");
 /// #     fn from_parameters((): ()) -> Self { Self }
 /// #     fn parameters(&self) {}
 /// # }

@@ -197,18 +197,18 @@ pub(crate) struct UrlPatternTheCompilerAccepts<Parameters>(UrlPattern<Parameters
 impl<Parameters: UrlParameters> UrlPatternTheCompilerAccepts<Parameters> {
     pub(crate) fn of<Url: ResourceUrl<Parameters = Parameters>>() -> Self {
         const {
-            if Url::PATTERN.holds_a_text_segment_that_is_empty_or_dots() {
+            if Url::URL_PATTERN.holds_a_text_segment_that_is_empty_or_dots() {
                 panic!(
                     "the pattern of this URL type holds a text segment that is empty, `.` or `..`, which a segment never is"
                 );
             }
-            if Url::PATTERN.holds_two_query_parameters_of_one_name() {
+            if Url::URL_PATTERN.holds_two_query_parameters_of_one_name() {
                 panic!(
                     "the pattern of this URL type holds two query parameters of one name, and a URL is read with one text for each name"
                 );
             }
         }
-        Self(Url::PATTERN)
+        Self(Url::URL_PATTERN)
     }
 
     /// The parameters written in `path` and in `query`, when they are written as this

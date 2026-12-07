@@ -11,7 +11,7 @@ use crate::ResourceUrl;
 /// impl ResourceUrl for AppointmentUrl {
 ///     type Parameters = (u64,);
 ///
-///     const PATTERN: UrlPattern<(u64,)> = UrlPattern::ROOT.segment("appointments").parameter::<u64>();
+///     const URL_PATTERN: UrlPattern<(u64,)> = UrlPattern::ROOT.segment("appointments").parameter::<u64>();
 ///
 ///     fn from_parameters((appointment,): (u64,)) -> Self {
 ///         Self { appointment }

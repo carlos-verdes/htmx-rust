@@ -9,7 +9,7 @@ pub struct HomeUrl;
 impl ResourceUrl for HomeUrl {
     type Parameters = ();
 
-    const PATTERN: UrlPattern = UrlPattern::ROOT;
+    const URL_PATTERN: UrlPattern = UrlPattern::ROOT;
 
     fn from_parameters((): ()) -> Self {
         Self

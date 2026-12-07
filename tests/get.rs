@@ -73,7 +73,7 @@ macro_rules! a_url_type_with_no_parameter_at {
         impl ResourceUrl for $url_type {
             type Parameters = ();
 
-            const PATTERN: UrlPattern = $pattern;
+            const URL_PATTERN: UrlPattern = $pattern;
 
             fn from_parameters((): ()) -> Self {
                 Self
@@ -189,7 +189,7 @@ macro_rules! a_url_type_answered_as_the_doctor_of_its_parameter_at {
         impl ResourceUrl for $url_type {
             type Parameters = ($parameter,);
 
-            const PATTERN: UrlPattern<Self::Parameters> = $pattern;
+            const URL_PATTERN: UrlPattern<Self::Parameters> = $pattern;
 
             fn from_parameters((doctor,): Self::Parameters) -> Self {
                 Self { doctor }

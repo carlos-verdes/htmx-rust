@@ -15,7 +15,7 @@ use crate::{Answer, Resource, ResourceUrl, View};
 /// impl ResourceUrl for DoctorsUrl {
 ///     type Parameters = ();
 ///
-///     const PATTERN: UrlPattern = UrlPattern::ROOT.segment("doctors");
+///     const URL_PATTERN: UrlPattern = UrlPattern::ROOT.segment("doctors");
 ///
 ///     fn from_parameters((): ()) -> Self {
 ///         Self

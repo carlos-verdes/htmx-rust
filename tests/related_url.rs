@@ -12,7 +12,7 @@ macro_rules! a_url_type_with_one_number_at {
         impl ResourceUrl for $url_type {
             type Parameters = (u64,);
 
-            const PATTERN: UrlPattern<(u64,)> = $path;
+            const URL_PATTERN: UrlPattern<(u64,)> = $path;
 
             fn from_parameters((number,): (u64,)) -> Self {
                 Self { number }
@@ -46,7 +46,7 @@ struct DoctorsUrl;
 impl ResourceUrl for DoctorsUrl {
     type Parameters = ();
 
-    const PATTERN: UrlPattern = UrlPattern::ROOT.segment("doctors");
+    const URL_PATTERN: UrlPattern = UrlPattern::ROOT.segment("doctors");
 
     fn from_parameters((): ()) -> Self {
         Self

@@ -16,7 +16,7 @@ use crate::{UrlParameters, UrlPattern, url_pattern::UrlPatternTheCompilerAccepts
 /// impl ResourceUrl for DoctorAppointmentUrl {
 ///     type Parameters = (u64, u64);
 ///
-///     const PATTERN: UrlPattern<Self::Parameters> = UrlPattern::ROOT
+///     const URL_PATTERN: UrlPattern<Self::Parameters> = UrlPattern::ROOT
 ///         .segment("doctors")
 ///         .parameter::<u64>()
 ///         .segment("appointments")
@@ -47,7 +47,7 @@ use crate::{UrlParameters, UrlPattern, url_pattern::UrlPatternTheCompilerAccepts
 /// impl ResourceUrl for DoctorUrl {
 ///     type Parameters = (u64,);
 ///
-///     const PATTERN: UrlPattern<Self::Parameters> = UrlPattern::ROOT
+///     const URL_PATTERN: UrlPattern<Self::Parameters> = UrlPattern::ROOT
 ///         .segment("doctors")
 ///         .parameter::<u64>()
 ///         .segment("appointments")
@@ -83,7 +83,7 @@ use crate::{UrlParameters, UrlPattern, url_pattern::UrlPatternTheCompilerAccepts
 /// impl ResourceUrl for ReportsUrl {
 ///     type Parameters = ();
 ///
-///     const PATTERN: UrlPattern = UrlPattern::ROOT.segment("doctors").segment("..").segment("reports");
+///     const URL_PATTERN: UrlPattern = UrlPattern::ROOT.segment("doctors").segment("..").segment("reports");
 ///
 ///     fn from_parameters((): ()) -> Self {
 ///         Self
@@ -107,7 +107,7 @@ use crate::{UrlParameters, UrlPattern, url_pattern::UrlPatternTheCompilerAccepts
 /// impl ResourceUrl for DoctorsUrl {
 ///     type Parameters = (Option<String>, Option<u64>);
 ///
-///     const PATTERN: UrlPattern<Self::Parameters> = UrlPattern::ROOT
+///     const URL_PATTERN: UrlPattern<Self::Parameters> = UrlPattern::ROOT
 ///         .segment("doctors")
 ///         .query_parameter::<Option<String>>("name")
 ///         .query_parameter::<Option<u64>>("page");
@@ -144,7 +144,7 @@ use crate::{UrlParameters, UrlPattern, url_pattern::UrlPatternTheCompilerAccepts
 /// impl ResourceUrl for DoctorsUrl {
 ///     type Parameters = (Option<String>, Option<String>);
 ///
-///     const PATTERN: UrlPattern<Self::Parameters> = UrlPattern::ROOT
+///     const URL_PATTERN: UrlPattern<Self::Parameters> = UrlPattern::ROOT
 ///         .segment("doctors")
 ///         .query_parameter::<Option<String>>("name")
 ///         .query_parameter::<Option<String>>("name");
@@ -161,19 +161,19 @@ use crate::{UrlParameters, UrlPattern, url_pattern::UrlPatternTheCompilerAccepts
 /// let link_to_the_doctors = DoctorsUrl { name: None, surname: None }.display().to_string();
 /// ```
 pub trait ResourceUrl: Sized {
-    /// The types of the parameters of [`Self::PATTERN`], in the order they are added to it.
+    /// The types of the parameters of [`Self::URL_PATTERN`], in the order they are added to it.
     type Parameters: UrlParameters;
 
     /// The pattern of the URLs of this type: where they are found, and the parameters they
     /// write in their query.
-    const PATTERN: UrlPattern<Self::Parameters>;
+    const URL_PATTERN: UrlPattern<Self::Parameters>;
 
     fn from_parameters(parameters: Self::Parameters) -> Self;
 
     fn parameters(&self) -> <Self::Parameters as UrlParameters>::Borrowed<'_>;
 }
 
-/// The URLs of a URL type as text: read from a path and a query, and printed, both as [`ResourceUrl::PATTERN`]
+/// The URLs of a URL type as text: read from a path and a query, and printed, both as [`ResourceUrl::URL_PATTERN`]
 /// says. The library implements it for every URL type, and a URL type cannot implement it
 /// another way. One that writes `display` in its [`ResourceUrl`] does not compile:
 ///
@@ -185,7 +185,7 @@ pub trait ResourceUrl: Sized {
 /// impl ResourceUrl for DoctorsUrl {
 ///     type Parameters = ();
 ///
-///     const PATTERN: UrlPattern = UrlPattern::ROOT.segment("doctors");
+///     const URL_PATTERN: UrlPattern = UrlPattern::ROOT.segment("doctors");
 ///
 ///     fn from_parameters((): ()) -> Self {
 ///         Self
@@ -206,7 +206,7 @@ pub trait ResourceUrl: Sized {
 /// # pub struct DoctorsUrl;
 /// impl ResourceUrl for DoctorsUrl {
 ///     # type Parameters = ();
-///     # const PATTERN: UrlPattern = UrlPattern::ROOT.segment("doctors");
+///     # const URL_PATTERN: UrlPattern = UrlPattern::ROOT.segment("doctors");
 ///     # fn from_parameters((): ()) -> Self { Self }
 ///     # fn parameters(&self) {}
 ///     // ...
@@ -223,7 +223,7 @@ pub trait ResourceUrl: Sized {
 /// # pub struct DoctorsUrl;
 /// impl ResourceUrl for DoctorsUrl {
 ///     # type Parameters = ();
-///     # const PATTERN: UrlPattern = UrlPattern::ROOT.segment("doctors");
+///     # const URL_PATTERN: UrlPattern = UrlPattern::ROOT.segment("doctors");
 ///     # fn from_parameters((): ()) -> Self { Self }
 ///     # fn parameters(&self) {}
 ///     // ...
@@ -242,7 +242,7 @@ pub trait ResourceUrl: Sized {
 /// impl ResourceUrl for DoctorsUrl {
 ///     type Parameters = ();
 ///
-///     const PATTERN: UrlPattern = UrlPattern::ROOT.segment("doctors");
+///     const URL_PATTERN: UrlPattern = UrlPattern::ROOT.segment("doctors");
 ///
 ///     fn from_parameters((): ()) -> Self {
 ///         Self
@@ -255,16 +255,16 @@ pub trait ResourceUrl: Sized {
 /// ```
 pub trait ResourceUrlAsText: ResourceUrl {
     /// The URL written as `path`, with no query, when `path` is written as
-    /// [`ResourceUrl::PATTERN`] says.
+    /// [`ResourceUrl::URL_PATTERN`] says.
     fn from_path(path: &str) -> Option<Self> {
         Self::from_path_and_query(path, None)
     }
 
-    /// The URL written as `path` and `query`, when they are written as [`ResourceUrl::PATTERN`]
+    /// The URL written as `path` and `query`, when they are written as [`ResourceUrl::URL_PATTERN`]
     /// says. `query` is what goes after the `?`.
     ///
     /// A query reads in any order, an empty value of a parameter the URL may leave out reads
-    /// as left out, and a parameter [`ResourceUrl::PATTERN`] does not name is not read.
+    /// as left out, and a parameter [`ResourceUrl::URL_PATTERN`] does not name is not read.
     fn from_path_and_query(path: &str, query: Option<&str>) -> Option<Self> {
         UrlPatternTheCompilerAccepts::of::<Self>()
             .parameters_in(path, query)
