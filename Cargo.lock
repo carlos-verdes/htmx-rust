@@ -258,6 +258,7 @@ dependencies = [
  "htmx-rust",
  "maud",
  "tokio",
+ "tower",
 ]
 
 [[package]]

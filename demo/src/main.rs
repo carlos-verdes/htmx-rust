@@ -1,34 +1,35 @@
+mod clinic;
+mod doctor;
+mod doctors;
+mod document;
 mod home;
+mod specialty;
+#[cfg(test)]
+mod tests;
 
 use std::error::Error;
 
-use home::{Home, HomeUrl};
-use htmx_rust::UrlRoutes;
+use axum::Router;
+use clinic::Clinic;
+use doctors::DoctorsUrl;
+use home::HomeUrl;
+use htmx_rust::{UrlRoutes, UrlRoutesAtOnePlace};
 use tokio::{net::TcpListener, runtime::Runtime};
 
-#[derive(Clone)]
-pub struct Clinic {
-    name: &'static str,
-}
-
-impl Clinic {
-    pub async fn home(&self) -> Home {
-        Home { clinic: self.name }
-    }
-}
-
 fn main() -> Result<(), Box<dyn Error>> {
-    Runtime::new()?.block_on(serve(Clinic {
-        name: "Seaside Clinic",
-    }))
+    Runtime::new()?.block_on(serve(Clinic::seaside()))
 }
 
 async fn serve(clinic: Clinic) -> Result<(), Box<dyn Error>> {
-    let app = UrlRoutes::new()
-        .route_get_to::<HomeUrl>()
-        .router()?
-        .with_state(clinic);
     let listener = TcpListener::bind("127.0.0.1:3000").await?;
-    axum::serve(listener, app).await?;
+    axum::serve(listener, router_of(clinic)?).await?;
     Ok(())
+}
+
+fn router_of(clinic: Clinic) -> Result<Router, UrlRoutesAtOnePlace> {
+    Ok(UrlRoutes::new()
+        .route_get_to::<HomeUrl>()
+        .route_get_to::<DoctorsUrl>()
+        .router()?
+        .with_state(clinic))
 }
