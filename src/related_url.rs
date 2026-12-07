@@ -1,8 +1,8 @@
 use crate::ResourceUrl;
 
-/// A URL a resource gives beside its canonical one, by what that URL is to the resource: the
-/// next page of what a search found, the doctor of an appointment. `Relation` is the type of
-/// that relation: one of [`relation`](crate::relation), or a type of the app.
+/// A URL that what a use case returned, a resource or an error, gives with a relation: the next
+/// page of what a search found, the doctor of an appointment. `Relation` is the type of that
+/// relation: one of [`relation`](crate::relation), or a type of the app.
 ///
 /// ```
 /// use htmx_rust::{RelatedUrl, ResourceUrl, ResourceUrlAsText, UrlPath, relation::Up};
@@ -39,16 +39,30 @@ use crate::ResourceUrl;
 ///
 /// A resource asked for a relation it does not have does not compile:
 ///
-/// ```compile_fail,E0599
-/// use htmx_rust::{RelatedUrl, relation::Next};
+/// ```compile_fail,E0308
+/// # use htmx_rust::{RelatedUrl, ResourceUrl, UrlPath, relation::{Next, Up}};
+/// # pub struct DoctorsUrl;
+/// # impl ResourceUrl for DoctorsUrl {
+/// #     type Parameters = ();
+/// #     const PATH: UrlPath = UrlPath::ROOT.segment("doctors");
+/// #     fn from_parameters((): ()) -> Self { Self }
+/// #     fn parameters(&self) {}
+/// # }
+/// pub struct Doctor;
 ///
-/// pub struct Appointment { doctor: u64 }
+/// impl RelatedUrl<Up> for Doctor {
+///     type Url = DoctorsUrl;
 ///
-/// let next = Appointment { doctor: 7 }.related_url(Next);
+///     fn related_url(&self, _: Up) -> Option<DoctorsUrl> {
+///         Some(DoctorsUrl)
+///     }
+/// }
+///
+/// let next = Doctor.related_url(Next);
 /// ```
 pub trait RelatedUrl<Relation> {
     type Url: ResourceUrl;
 
-    /// The URL that is `relation` to this resource, when its state allows one.
+    /// The URL that is `relation` to what gives it, when its state allows one.
     fn related_url(&self, relation: Relation) -> Option<Self::Url>;
 }

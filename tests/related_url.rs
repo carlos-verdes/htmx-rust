@@ -65,7 +65,6 @@ impl RelatedUrl<Up> for Doctor {
     }
 }
 
-/// A relation of the app: where an appointment is cancelled.
 struct Cancel;
 
 struct Appointment {
@@ -73,17 +72,6 @@ struct Appointment {
     doctor: u64,
     next_of_its_doctor: Option<u64>,
     is_cancelled: bool,
-}
-
-impl Appointment {
-    fn last_of_doctor_7() -> Self {
-        Self {
-            number: 3,
-            doctor: 7,
-            next_of_its_doctor: None,
-            is_cancelled: false,
-        }
-    }
 }
 
 impl RelatedUrl<Up> for Appointment {
@@ -126,8 +114,14 @@ fn printed_up_url_of(resource: &impl RelatedUrl<Up>) -> Option<String> {
 #[test]
 fn a_resource_gives_the_url_of_a_relation_only_when_its_state_allows_one() {
     let appointment_followed_by_another = Appointment {
+        number: 3,
+        doctor: 7,
         next_of_its_doctor: Some(4),
-        ..Appointment::last_of_doctor_7()
+        is_cancelled: false,
+    };
+    let last_appointment_of_its_doctor = Appointment {
+        next_of_its_doctor: None,
+        ..appointment_followed_by_another
     };
 
     assert_eq!(
@@ -135,20 +129,23 @@ fn a_resource_gives_the_url_of_a_relation_only_when_its_state_allows_one() {
         Some("/appointments/4")
     );
     assert_eq!(
-        printed(Appointment::last_of_doctor_7().related_url(Next)),
+        printed(last_appointment_of_its_doctor.related_url(Next)),
         None
     );
 }
 
 #[test]
 fn one_resource_gives_two_relations_whose_urls_are_of_different_types() {
-    let appointment = Appointment {
+    let appointment_followed_by_another = Appointment {
+        number: 3,
+        doctor: 7,
         next_of_its_doctor: Some(4),
-        ..Appointment::last_of_doctor_7()
+        is_cancelled: false,
     };
 
-    let doctor_url: Option<DoctorUrl> = appointment.related_url(Up);
-    let next_appointment_url: Option<AppointmentUrl> = appointment.related_url(Next);
+    let doctor_url: Option<DoctorUrl> = appointment_followed_by_another.related_url(Up);
+    let next_appointment_url: Option<AppointmentUrl> =
+        appointment_followed_by_another.related_url(Next);
 
     assert_eq!(printed(doctor_url).as_deref(), Some("/doctors/7"));
     assert_eq!(
@@ -159,13 +156,19 @@ fn one_resource_gives_two_relations_whose_urls_are_of_different_types() {
 
 #[test]
 fn a_relation_of_the_app_is_given_like_one_of_the_library() {
+    let appointment = Appointment {
+        number: 3,
+        doctor: 7,
+        next_of_its_doctor: None,
+        is_cancelled: false,
+    };
     let cancelled_appointment = Appointment {
         is_cancelled: true,
-        ..Appointment::last_of_doctor_7()
+        ..appointment
     };
 
     assert_eq!(
-        printed(Appointment::last_of_doctor_7().related_url(Cancel)).as_deref(),
+        printed(appointment.related_url(Cancel)).as_deref(),
         Some("/appointments/3/cancellation")
     );
     assert_eq!(printed(cancelled_appointment.related_url(Cancel)), None);
@@ -173,9 +176,33 @@ fn a_relation_of_the_app_is_given_like_one_of_the_library() {
 
 #[test]
 fn code_written_once_reads_a_relation_of_every_resource_that_has_it() {
+    let appointment = Appointment {
+        number: 3,
+        doctor: 7,
+        next_of_its_doctor: None,
+        is_cancelled: false,
+    };
+
     assert_eq!(
-        printed_up_url_of(&Appointment::last_of_doctor_7()).as_deref(),
+        printed_up_url_of(&appointment).as_deref(),
         Some("/doctors/7")
     );
     assert_eq!(printed_up_url_of(&Doctor).as_deref(), Some("/doctors"));
+}
+
+#[test]
+fn one_relation_of_the_library_is_asked_of_one_resource_after_another() {
+    let appointment = Appointment {
+        number: 3,
+        doctor: 7,
+        next_of_its_doctor: None,
+        is_cancelled: false,
+    };
+    let up = Up;
+
+    assert_eq!(
+        printed(appointment.related_url(up)).as_deref(),
+        Some("/doctors/7")
+    );
+    assert_eq!(printed(Doctor.related_url(up)).as_deref(), Some("/doctors"));
 }
