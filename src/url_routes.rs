@@ -14,7 +14,9 @@ use axum::{
     routing::{self, MethodRouter},
 };
 
-use crate::{Get, ResourceUrlAsText, UrlParameters, url_path::UrlPathThatReadsWhatItPrints};
+use crate::{
+    Get, ResourceUrlAsText, UrlParameters, url::path_text, url_path::UrlPathTheCompilerAccepts,
+};
 
 /// The routes of the URL types an app answers, from which the library builds the app's router.
 pub struct UrlRoutes<S> {
@@ -52,7 +54,7 @@ where
     where
         U: Get<State = S> + 'static,
     {
-        let path = UrlPathThatReadsWhatItPrints::of::<U>();
+        let path = UrlPathTheCompilerAccepts::of::<U>();
         self.routes.push(UrlRouteGivenToAxum {
             route: UrlRoute {
                 url_type_name: type_name::<U>(),
@@ -105,7 +107,7 @@ where
 
 /// A path as axum writes one: each parameter is its position between braces, so two paths that
 /// are the same but for the types of their parameters are written the same.
-fn axum_path<Parameters>(path: &UrlPathThatReadsWhatItPrints<Parameters>) -> String {
+fn axum_path<Parameters>(path: &UrlPathTheCompilerAccepts<Parameters>) -> String {
     fmt::from_fn(|output| {
         path.write_with_each_parameter_written_by(output, &|position, output| {
             write!(output, "{{{position}}}")
@@ -116,7 +118,7 @@ fn axum_path<Parameters>(path: &UrlPathThatReadsWhatItPrints<Parameters>) -> Str
 
 /// A path as an error shows it: the name of the type of each parameter between braces.
 fn path_with_the_type_of_each_parameter<Parameters: UrlParameters>(
-    path: &UrlPathThatReadsWhatItPrints<Parameters>,
+    path: &UrlPathTheCompilerAccepts<Parameters>,
 ) -> String {
     fmt::from_fn(|output| {
         path.write_with_each_parameter_written_by(output, &|position, output| {
@@ -140,21 +142,22 @@ async fn answer_get<U: Get>(State(state): State<U::State>, request: Request) -> 
 }
 
 /// The URL of `U` the request asks for, when its path is the text that URL prints. Otherwise
-/// the library answers: `404` when the path does not read as a URL of `U`, and `308` to the
-/// text the URL prints when the path is another spelling of it, or `500` when a parameter of
-/// the URL fails to print.
+/// the library answers: `404` when the path and the query do not read as a URL of `U`, and
+/// `308` to the path the URL prints when the path is another spelling of it, or `500` when a
+/// parameter of the URL fails to print. The query is left as the request wrote it.
 fn url_or_answer_before_the_controller<U: Get>(request: &Parts) -> ControlFlow<Response, U> {
     let path = request.uri.path();
-    let Some(url) = U::from_path(path) else {
+    let query = request.uri.query();
+    let Some(url) = U::from_path_and_query(path, query) else {
         return ControlFlow::Break(StatusCode::NOT_FOUND.into_response());
     };
-    if url.prints_exactly(path) {
+    if url.prints_its_path_as(path) {
         return ControlFlow::Continue(url);
     }
     let mut printed_url = String::new();
-    let printed = match request.uri.query() {
-        Some(query) => write!(printed_url, "{}?{query}", url.display()),
-        None => write!(printed_url, "{}", url.display()),
+    let printed = match query {
+        Some(query) => write!(printed_url, "{}?{query}", path_text(&url)),
+        None => write!(printed_url, "{}", path_text(&url)),
     };
     ControlFlow::Break(match printed {
         Ok(()) => Redirect::permanent(&printed_url).into_response(),

@@ -8,6 +8,7 @@ pub mod relation;
 mod resource;
 mod url;
 mod url_path;
+mod url_query;
 mod url_routes;
 mod view;
 

@@ -15,7 +15,7 @@ What identifies a resource, wherever it is found.
 _Avoid_: Id, key
 
 **Parameter**:
-A segment of a path that changes from one URL to another of the same type, such as the doctor in `/doctors/7`. It has a type.
+A piece of a URL that changes from one URL to another of the same type: a segment of its path, such as the doctor in `/doctors/7`, or a named value of its query, such as the page in `/doctors?page=2`. It has a type.
 _Avoid_: Variable, capture
 
 **Resource**:
