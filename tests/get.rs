@@ -5,7 +5,7 @@ use std::{
 
 use axum::{
     Router,
-    body::{Body, to_bytes},
+    body::{Body, Bytes, to_bytes},
     http::{
         Request, StatusCode,
         header::{CONTENT_TYPE, LOCATION},
@@ -14,7 +14,8 @@ use axum::{
     response::Response,
 };
 use htmx_rust::{
-    Answer, Get, Html, ResourceUrl, ResourceUrlAsText, UrlPath, UrlPathParameter, UrlRoutes, View,
+    Answer, Get, Html, Resource, ResourceUrl, ResourceUrlAsText, UrlPath, UrlPathParameter,
+    UrlRoutes, View,
 };
 use proptest::prelude::*;
 use tower::ServiceExt;
@@ -49,6 +50,14 @@ struct Home {
     clinic: &'static str,
 }
 
+impl Resource for Home {
+    type CanonicalUrl = HomeUrl;
+
+    fn canonical_url(&self) -> HomeUrl {
+        HomeUrl
+    }
+}
+
 struct HomeView(Home);
 
 impl View for HomeView {
@@ -57,19 +66,25 @@ impl View for HomeView {
     }
 }
 
-struct HomeUrl;
+macro_rules! a_url_type_with_no_parameter_at {
+    ($url_type:ident, $path:expr) => {
+        struct $url_type;
 
-impl ResourceUrl for HomeUrl {
-    type Parameters = ();
+        impl ResourceUrl for $url_type {
+            type Parameters = ();
 
-    const PATH: UrlPath = UrlPath::ROOT;
+            const PATH: UrlPath = $path;
 
-    fn from_parameters((): ()) -> Self {
-        Self
-    }
+            fn from_parameters((): ()) -> Self {
+                Self
+            }
 
-    fn parameters(&self) {}
+            fn parameters(&self) {}
+        }
+    };
 }
+
+a_url_type_with_no_parameter_at!(HomeUrl, UrlPath::ROOT);
 
 impl Get for HomeUrl {
     type State = Clinic;
@@ -89,19 +104,7 @@ impl Get for HomeUrl {
 
 macro_rules! a_url_type_answered_as_the_home_at {
     ($url_type:ident, $path:expr) => {
-        struct $url_type;
-
-        impl ResourceUrl for $url_type {
-            type Parameters = ();
-
-            const PATH: UrlPath = $path;
-
-            fn from_parameters((): ()) -> Self {
-                Self
-            }
-
-            fn parameters(&self) {}
-        }
+        a_url_type_with_no_parameter_at!($url_type, $path);
 
         impl Get for $url_type {
             type State = Clinic;
@@ -129,6 +132,16 @@ a_url_type_answered_as_the_home_at!(ThreeSpacesUrl, UrlPath::ROOT.segment("   ")
 
 struct Doctor {
     number: u64,
+}
+
+impl Resource for Doctor {
+    type CanonicalUrl = DoctorUrl;
+
+    fn canonical_url(&self) -> DoctorUrl {
+        DoctorUrl {
+            doctor: self.number,
+        }
+    }
 }
 
 struct DoctorView(Doctor);
@@ -221,9 +234,39 @@ a_url_type_answered_as_the_doctor_of_its_parameter_at!(
         .parameter::<UrnThatFailsToPrint>()
 );
 
-fn app_that_answers_a_doctor(clinic: &Clinic) -> Router {
+const DOCTOR_ON_DUTY: u64 = 7;
+
+a_url_type_with_no_parameter_at!(DoctorOnDutyUrl, UrlPath::ROOT.segment("doctor-on-duty"));
+
+struct LinkToDoctorView(Doctor);
+
+impl View for LinkToDoctorView {
+    fn draw(&self) -> Html {
+        Html::trusted(format!(
+            "<a href=\"{}\">Doctor {}</a>",
+            self.0.canonical_url().display(),
+            self.0.number
+        ))
+    }
+}
+
+impl Get for DoctorOnDutyUrl {
+    type State = Clinic;
+    type Resource = Doctor;
+    type View = LinkToDoctorView;
+
+    async fn get(self, _request: &Parts, clinic: &Clinic) -> Doctor {
+        clinic.ask_for_doctor(DOCTOR_ON_DUTY)
+    }
+
+    fn present(doctor: Doctor) -> Answer<LinkToDoctorView> {
+        Answer::ok(LinkToDoctorView(doctor))
+    }
+}
+
+fn app_that_answers<U: Get<State = Clinic> + 'static>(clinic: &Clinic) -> Router {
     UrlRoutes::new()
-        .route_get_to::<DoctorUrl>()
+        .route_get_to::<U>()
         .router()
         .unwrap()
         .with_state(clinic.clone())
@@ -234,6 +277,10 @@ async fn answer_of_get(app: &Router, path: &str) -> Response {
     app.clone().oneshot(request).await.unwrap()
 }
 
+async fn body_of(response: Response) -> Bytes {
+    to_bytes(response.into_body(), usize::MAX).await.unwrap()
+}
+
 fn location(response: &Response) -> &str {
     response.headers().get(LOCATION).unwrap().to_str().unwrap()
 }
@@ -241,11 +288,7 @@ fn location(response: &Response) -> &str {
 #[tokio::test]
 async fn get_at_a_url_answers_200_with_the_html_its_view_draws() {
     let clinic = Clinic::seaside();
-    let app = UrlRoutes::new()
-        .route_get_to::<HomeUrl>()
-        .router()
-        .unwrap()
-        .with_state(clinic);
+    let app = app_that_answers::<HomeUrl>(&clinic);
 
     let response = answer_of_get(&app, "/").await;
 
@@ -254,8 +297,35 @@ async fn get_at_a_url_answers_200_with_the_html_its_view_draws() {
         response.headers().get(CONTENT_TYPE).unwrap(),
         "text/html; charset=utf-8"
     );
-    let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
-    assert_eq!(body, "<h1>Seaside</h1>");
+    assert_eq!(body_of(response).await, "<h1>Seaside</h1>");
+}
+
+#[tokio::test]
+async fn a_view_links_to_the_canonical_url_of_a_resource_found_at_another_url() {
+    let app = app_that_answers::<DoctorOnDutyUrl>(&Clinic::seaside());
+
+    let response = answer_of_get(&app, "/doctor-on-duty").await;
+
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        body_of(response).await,
+        format!("<a href=\"/doctors/{DOCTOR_ON_DUTY}\">Doctor {DOCTOR_ON_DUTY}</a>")
+    );
+}
+
+#[tokio::test]
+async fn no_header_of_the_answer_holds_the_canonical_url_of_a_resource_found_at_another_url() {
+    let app = app_that_answers::<DoctorOnDutyUrl>(&Clinic::seaside());
+
+    let response = answer_of_get(&app, "/doctor-on-duty").await;
+
+    let canonical_url = format!("/doctors/{DOCTOR_ON_DUTY}");
+    for (name, value) in response.headers() {
+        assert!(
+            !value.to_str().unwrap().contains(&canonical_url),
+            "{name}: {value:?}"
+        );
+    }
 }
 
 #[test]
@@ -299,11 +369,7 @@ fn router_is_an_error_only_when_a_path_repeats_and_names_the_first_two_added() {
 
 #[tokio::test]
 async fn a_text_segment_of_only_spaces_is_a_route_answered_at_its_escaped_text() {
-    let app = UrlRoutes::new()
-        .route_get_to::<ThreeSpacesUrl>()
-        .router()
-        .unwrap()
-        .with_state(Clinic::seaside());
+    let app = app_that_answers::<ThreeSpacesUrl>(&Clinic::seaside());
 
     let printed_path = ThreeSpacesUrl.display().to_string();
     assert_eq!(printed_path, "/%20%20%20");
@@ -319,11 +385,7 @@ async fn a_text_segment_of_only_spaces_is_a_route_answered_at_its_escaped_text()
 
 #[tokio::test]
 async fn a_text_segment_that_starts_with_a_colon_is_answered_at_that_text() {
-    let app = UrlRoutes::new()
-        .route_get_to::<OpeningHoursUrl>()
-        .router()
-        .unwrap()
-        .with_state(Clinic::seaside());
+    let app = app_that_answers::<OpeningHoursUrl>(&Clinic::seaside());
 
     assert_eq!(
         answer_of_get(&app, "/:opening-hours").await.status(),
@@ -338,20 +400,19 @@ async fn a_text_segment_that_starts_with_a_colon_is_answered_at_that_text() {
 #[tokio::test]
 async fn get_at_a_path_with_a_parameter_calls_the_controller_with_the_url_read_from_it() {
     let clinic = Clinic::seaside();
-    let app = app_that_answers_a_doctor(&clinic);
+    let app = app_that_answers::<DoctorUrl>(&clinic);
 
     let response = answer_of_get(&app, "/doctors/7").await;
 
     assert_eq!(response.status(), StatusCode::OK);
-    let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
-    assert_eq!(body, "<h1>Doctor 7</h1>");
+    assert_eq!(body_of(response).await, "<h1>Doctor 7</h1>");
     assert_eq!(clinic.doctors_asked_for(), [7]);
 }
 
 #[tokio::test]
 async fn another_spelling_of_a_url_answers_308_to_the_one_it_prints_and_calls_no_use_case() {
     let clinic = Clinic::seaside();
-    let app = app_that_answers_a_doctor(&clinic);
+    let app = app_that_answers::<DoctorUrl>(&clinic);
 
     for another_spelling in ["/doctors/007", "/doctors/%37", "/doctors/+7"] {
         let response = answer_of_get(&app, another_spelling).await;
@@ -368,7 +429,7 @@ async fn another_spelling_of_a_url_answers_308_to_the_one_it_prints_and_calls_no
 
 #[tokio::test]
 async fn the_redirect_to_the_printed_url_keeps_the_query_of_the_request() {
-    let app = app_that_answers_a_doctor(&Clinic::seaside());
+    let app = app_that_answers::<DoctorUrl>(&Clinic::seaside());
 
     let response = answer_of_get(&app, "/doctors/007?tab=notes&page=2").await;
 
@@ -379,7 +440,7 @@ async fn the_redirect_to_the_printed_url_keeps_the_query_of_the_request() {
 #[tokio::test]
 async fn a_path_that_does_not_read_as_a_url_of_its_route_answers_404_and_calls_no_use_case() {
     let clinic = Clinic::seaside();
-    let app = app_that_answers_a_doctor(&clinic);
+    let app = app_that_answers::<DoctorUrl>(&clinic);
 
     for path in [
         "/doctors/seven",
@@ -420,7 +481,7 @@ fn two_url_types_with_a_parameter_at_one_place_are_an_error_that_names_both_and_
 #[tokio::test]
 async fn a_path_axum_routes_to_no_url_type_answers_the_404_of_axum_though_it_reads_as_a_url() {
     let clinic = Clinic::seaside();
-    let app = app_that_answers_a_doctor(&clinic);
+    let app = app_that_answers::<DoctorUrl>(&clinic);
 
     for path in ["/%64octors/7", "/doctors/7/"] {
         let response = answer_of_get(&app, path).await;
@@ -433,11 +494,7 @@ async fn a_path_axum_routes_to_no_url_type_answers_the_404_of_axum_though_it_rea
 #[tokio::test]
 async fn a_url_whose_parameter_fails_to_print_answers_500_and_calls_no_use_case() {
     let clinic = Clinic::seaside();
-    let app = UrlRoutes::new()
-        .route_get_to::<DoctorWhoseUrnFailsToPrintUrl>()
-        .router()
-        .unwrap()
-        .with_state(clinic.clone());
+    let app = app_that_answers::<DoctorWhoseUrnFailsToPrintUrl>(&clinic);
 
     let response = answer_of_get(&app, "/doctors-whose-urn-fails-to-print/7").await;
 
@@ -493,7 +550,7 @@ proptest! {
             .prop_flat_map(|doctor| (Just(doctor), another_spelling_of(doctor))),
     ) {
         let clinic = Clinic::seaside();
-        let app = app_that_answers_a_doctor(&clinic);
+        let app = app_that_answers::<DoctorUrl>(&clinic);
         let printed_url = format!("/doctors/{doctor}");
         let runtime = tokio::runtime::Builder::new_current_thread().build().unwrap();
 

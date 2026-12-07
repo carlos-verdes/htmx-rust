@@ -1,5 +1,5 @@
 use axum::http::request::Parts;
-use htmx_rust::{Answer, Get, Html, ResourceUrl, UrlPath, View};
+use htmx_rust::{Answer, Get, Html, Resource, ResourceUrl, UrlPath, View};
 use maud::{DOCTYPE, html};
 
 use crate::Clinic;
@@ -34,6 +34,14 @@ impl Get for HomeUrl {
 
 pub struct Home {
     pub clinic: &'static str,
+}
+
+impl Resource for Home {
+    type CanonicalUrl = HomeUrl;
+
+    fn canonical_url(&self) -> HomeUrl {
+        HomeUrl
+    }
 }
 
 pub struct HomeView(Home);
