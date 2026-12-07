@@ -1,16 +1,20 @@
 use std::{
     any::type_name,
-    borrow::Cow,
-    fmt::{self, Display, Write},
+    fmt::{self, Write},
     marker::PhantomData,
 };
 
 use crate::{
     ResourceUrl,
-    url_query::{NamedQueryParameter, PrintedQuery, TextWritten, text_written_for},
+    url_parameter::{
+        PositionAmongTheParameters, PrintsAParameter, TextWritten, UrlParameter,
+        UrlParameterOrOptionOfOne, UrlParameters, WrittenParameter, sealed,
+    },
+    url_path_segment::{
+        PrintedSegment, UrlPathSegment, is_empty_or_dots, text_written_as, unescaped,
+    },
+    url_query::{NamedQueryParameter, PrintedQuery, text_written_for},
 };
-
-use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
 
 /// The pattern of the URLs of a [`ResourceUrl`](crate::ResourceUrl): the segments of their path
 /// in order, each one a text or a parameter, and the parameters they write in their query.
@@ -79,12 +83,6 @@ impl<Piece: Copy> UrlPieces<Piece> {
         }
         write(self.last)
     }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum UrlPathSegment {
-    Text(&'static str),
-    Parameter { position: usize },
 }
 
 impl UrlPattern {
@@ -157,6 +155,40 @@ impl<Parameters> UrlPattern<Parameters> {
     }
 }
 
+impl UrlPieces<NamedQueryParameter> {
+    const fn hold_two_of_one_name(&self) -> bool {
+        let mut parameters_not_yet_looked_at = Some(self);
+        while let Some(UrlPieces { last, before }) = parameters_not_yet_looked_at {
+            let mut parameters_before = *before;
+            while let Some(earlier) = parameters_before {
+                if are_the_same_text(last.name, earlier.last.name) {
+                    return true;
+                }
+                parameters_before = earlier.before;
+            }
+            parameters_not_yet_looked_at = *before;
+        }
+        false
+    }
+}
+
+const fn are_the_same_text(one: &str, other: &str) -> bool {
+    let mut one = one.as_bytes();
+    let mut other = other.as_bytes();
+    loop {
+        match (one, other) {
+            ([], []) => return true,
+            ([first_of_one, rest_of_one @ ..], [first_of_other, rest_of_other @ ..])
+                if *first_of_one == *first_of_other =>
+            {
+                one = rest_of_one;
+                other = rest_of_other;
+            }
+            _ => return false,
+        }
+    }
+}
+
 /// The pattern of a URL type, which the compiler refuses when it holds a text segment that is
 /// empty, `.` or `..`, or two query parameters of one name. A pattern is read, printed and
 /// routed only as one of these.
@@ -182,40 +214,48 @@ impl<Parameters: UrlParameters> UrlPatternTheCompilerAccepts<Parameters> {
     /// The parameters written in `path` and in `query`, when they are written as this
     /// pattern says.
     pub(crate) fn parameters_in(&self, path: &str, query: Option<&str>) -> Option<Parameters> {
+        Parameters::from_written_parameters(
+            self.written_path_parameters(path)?
+                .chain(self.written_query_parameters(query)),
+        )
+    }
+
+    /// What `path` writes for each parameter of a segment of this pattern, when `path` has the
+    /// segments of this pattern and writes each text segment as this pattern does.
+    fn written_path_parameters<'path>(
+        &self,
+        path: &'path str,
+    ) -> Option<impl Iterator<Item = WrittenParameter<'path>>> {
         let written_segments = path.strip_prefix('/')?;
-        let written_query_parameters = self.written_query_parameters(query);
-        let Some(segments) = self.0.segments else {
-            return if written_segments.is_empty() {
-                Parameters::from_written_parameters(written_query_parameters)
-            } else {
-                None
-            };
+        let segments = self.0.segments;
+        let segments_last_first = move || segments.into_iter().flat_map(UrlPieces::last_first);
+        let written_last_first = move || {
+            Some(written_segments)
+                .filter(|written| segments.is_some() || !written.is_empty())
+                .into_iter()
+                .flat_map(|written| written.rsplit('/'))
         };
-        let mut written_last_first = written_segments.rsplit('/');
-        for segment in segments.last_first() {
-            let written_segment = written_last_first.next()?;
+        let mut written_not_yet_compared = written_last_first();
+        for segment in segments_last_first() {
+            let written_segment = written_not_yet_compared.next()?;
             if let UrlPathSegment::Text(text) = segment
                 && unescaped(written_segment)? != text
             {
                 return None;
             }
         }
-        if written_last_first.next().is_some() {
+        if written_not_yet_compared.next().is_some() {
             return None;
         }
-        Parameters::from_written_parameters(
-            segments
-                .last_first()
-                .zip(written_segments.rsplit('/'))
-                .filter_map(|(segment, written_segment)| match segment {
-                    UrlPathSegment::Parameter { position } => Some(WrittenParameter {
-                        position,
-                        text: text_written_as(written_segment),
-                    }),
-                    UrlPathSegment::Text(_) => None,
-                })
-                .chain(written_query_parameters),
-        )
+        Some(segments_last_first().zip(written_last_first()).filter_map(
+            |(segment, written_segment)| match segment {
+                UrlPathSegment::Parameter { position } => Some(WrittenParameter {
+                    position,
+                    text: text_written_as(written_segment),
+                }),
+                UrlPathSegment::Text(_) => None,
+            },
+        ))
     }
 
     /// What `query` writes for each query parameter of this pattern.
@@ -263,7 +303,7 @@ impl<Parameters: UrlParameters> UrlPatternTheCompilerAccepts<Parameters> {
         parameters: &Parameters::Borrowed<'_>,
         output: &mut fmt::Formatter<'_>,
     ) -> fmt::Result {
-        self.write_path_with_each_parameter_written_by(output, &|position, output| {
+        self.write_path_with_each_parameter_written_by(output, &mut |position, output| {
             Parameters::write_parameter_at(parameters, position, PrintedSegment::new(output))
         })
     }
@@ -271,11 +311,14 @@ impl<Parameters: UrlParameters> UrlPatternTheCompilerAccepts<Parameters> {
 
 impl<Parameters> UrlPatternTheCompilerAccepts<Parameters> {
     /// Writes the path of this pattern with what `write_parameter_at` writes where the
-    /// parameter at each position goes, counted from the first.
+    /// parameter at each position goes.
     pub(crate) fn write_path_with_each_parameter_written_by(
         &self,
         output: &mut fmt::Formatter<'_>,
-        write_parameter_at: &impl Fn(usize, &mut fmt::Formatter<'_>) -> fmt::Result,
+        write_parameter_at: &mut impl FnMut(
+            PositionAmongTheParameters,
+            &mut fmt::Formatter<'_>,
+        ) -> fmt::Result,
     ) -> fmt::Result {
         let Some(segments) = &self.0.segments else {
             return output.write_char('/');
@@ -287,266 +330,6 @@ impl<Parameters> UrlPatternTheCompilerAccepts<Parameters> {
                 UrlPathSegment::Parameter { position } => write_parameter_at(position, output),
             }
         })
-    }
-}
-
-/// Every character but the ones a segment may hold as they are (`pchar`, RFC 3986 section 3.3).
-const NOT_A_SEGMENT_CHARACTER: &AsciiSet = &NON_ALPHANUMERIC
-    .remove(b'-')
-    .remove(b'.')
-    .remove(b'_')
-    .remove(b'~')
-    .remove(b'!')
-    .remove(b'$')
-    .remove(b'&')
-    .remove(b'\'')
-    .remove(b'(')
-    .remove(b')')
-    .remove(b'*')
-    .remove(b'+')
-    .remove(b',')
-    .remove(b';')
-    .remove(b'=')
-    .remove(b':')
-    .remove(b'@');
-
-const SEGMENT_THAT_READS_AS_NO_URL: &str = "%FF";
-
-/// Writes text as one segment of a path. What a segment cannot hold is percent-encoded, and a
-/// text that is empty, `.` or `..` is written as [`SEGMENT_THAT_READS_AS_NO_URL`].
-struct PrintedSegment<'formatter, 'buffer> {
-    output: &'formatter mut fmt::Formatter<'buffer>,
-    text_so_far: TextOfASegmentSoFar,
-}
-
-#[derive(Clone, Copy)]
-enum TextOfASegmentSoFar {
-    /// Nothing, one dot or two: held back, because the whole text may be empty or dots.
-    AtMostTwoDots {
-        dots: usize,
-    },
-    NeitherEmptyNorDots,
-}
-
-impl<'formatter, 'buffer> PrintedSegment<'formatter, 'buffer> {
-    fn new(output: &'formatter mut fmt::Formatter<'buffer>) -> Self {
-        Self {
-            output,
-            text_so_far: TextOfASegmentSoFar::AtMostTwoDots { dots: 0 },
-        }
-    }
-
-    fn finish(self) -> fmt::Result {
-        match self.text_so_far {
-            TextOfASegmentSoFar::AtMostTwoDots { .. } => {
-                self.output.write_str(SEGMENT_THAT_READS_AS_NO_URL)
-            }
-            TextOfASegmentSoFar::NeitherEmptyNorDots => Ok(()),
-        }
-    }
-}
-
-impl PrintsAParameter for PrintedSegment<'_, '_> {
-    fn print(mut self, text: Option<impl Display>) -> fmt::Result {
-        if let Some(text) = text {
-            write!(self, "{text}")?;
-        }
-        self.finish()
-    }
-}
-
-impl Write for PrintedSegment<'_, '_> {
-    fn write_str(&mut self, text: &str) -> fmt::Result {
-        if let TextOfASegmentSoFar::AtMostTwoDots { dots } = self.text_so_far {
-            let text_after_its_dots = text.trim_start_matches('.');
-            let dots_of_text = text.len().saturating_sub(text_after_its_dots.len());
-            let dots = dots.saturating_add(dots_of_text);
-            if text_after_its_dots.is_empty() && dots <= 2 {
-                self.text_so_far = TextOfASegmentSoFar::AtMostTwoDots { dots };
-                return Ok(());
-            }
-            self.text_so_far = TextOfASegmentSoFar::NeitherEmptyNorDots;
-            for _ in 0..dots {
-                self.output.write_char('.')?;
-            }
-            return utf8_percent_encode(text_after_its_dots, NOT_A_SEGMENT_CHARACTER)
-                .fmt(self.output);
-        }
-        utf8_percent_encode(text, NOT_A_SEGMENT_CHARACTER).fmt(self.output)
-    }
-}
-
-/// The type of a parameter of a URL: it says how a parameter is read from text and how it is
-/// printed as text. The text is plain: the library escapes it for the place it goes, a segment
-/// of the path or a value of the query.
-///
-/// A segment is never empty, `.` or `..`: a browser removes `.` and `..` from a link before it
-/// asks for it (RFC 3986, section 5.2.4), and reads a link that starts with an empty segment
-/// (`//doctors`) as a link to another site. So a path that holds one of them reads as no URL,
-/// and a parameter that gives one of them is printed as `%FF`, a segment that reads as no URL:
-/// its link finds nothing, and nothing else.
-pub trait UrlParameter: Sized + 'static {
-    /// The parameter written as `text`, when `text` is one.
-    fn from_url_text(text: &str) -> Option<Self>;
-
-    /// What this parameter prints in its place.
-    fn url_text(&self) -> impl Display;
-}
-
-macro_rules! an_integer_is_a_url_parameter {
-    ($($integer:ty),+) => {$(
-        impl UrlParameter for $integer {
-            fn from_url_text(text: &str) -> Option<Self> {
-                text.parse().ok()
-            }
-
-            fn url_text(&self) -> impl Display {
-                self
-            }
-        }
-    )+};
-}
-
-an_integer_is_a_url_parameter!(
-    u8, u16, u32, u64, u128, usize, i8, i16, i32, i64, i128, isize
-);
-
-impl UrlParameter for String {
-    fn from_url_text(text: &str) -> Option<Self> {
-        Some(text.to_owned())
-    }
-
-    fn url_text(&self) -> impl Display {
-        self
-    }
-}
-
-/// The type of a parameter a URL type holds: a [`UrlParameter`], which every URL of the type
-/// writes once, or an `Option` of one, which a URL may leave out of its query. Only the
-/// library implements it.
-///
-/// A segment of a path is always written, so an `Option` is the type of no parameter of a
-/// segment:
-///
-/// ```compile_fail,E0277
-/// # use htmx_rust::UrlPattern;
-/// const DOCTOR: UrlPattern<(Option<u64>,)> =
-///     UrlPattern::ROOT.segment("doctors").parameter::<Option<u64>>();
-/// ```
-pub trait UrlParameterOrOptionOfOne: sealed::ParameterOrOptionOfOne + Sized + 'static {
-    /// The parameter of a URL of a request that writes `text` for it.
-    fn from_text_written(text: TextWritten<'_>) -> Option<Self>;
-
-    /// What a URL writes for this parameter, or nothing when it leaves the parameter out.
-    fn text_to_write(&self) -> Option<impl Display>;
-}
-
-impl<Parameter: UrlParameter> sealed::ParameterOrOptionOfOne for Parameter {}
-
-impl<Parameter: UrlParameter> UrlParameterOrOptionOfOne for Parameter {
-    fn from_text_written(text: TextWritten<'_>) -> Option<Self> {
-        match text {
-            TextWritten::Once(text) => Parameter::from_url_text(&text),
-            TextWritten::Never | TextWritten::AsNoUrlWritesIt => None,
-        }
-    }
-
-    fn text_to_write(&self) -> Option<impl Display> {
-        Some(self.url_text())
-    }
-}
-
-impl<Parameter: UrlParameter> sealed::ParameterOrOptionOfOne for Option<Parameter> {}
-
-/// An empty text reads as a parameter left out: it is what a form sends for an empty field.
-impl<Parameter: UrlParameter> UrlParameterOrOptionOfOne for Option<Parameter> {
-    fn from_text_written(text: TextWritten<'_>) -> Option<Self> {
-        match text {
-            TextWritten::Never => Some(None),
-            TextWritten::Once(text) if text.is_empty() => Some(None),
-            TextWritten::Once(text) => Parameter::from_url_text(&text).map(Some),
-            TextWritten::AsNoUrlWritesIt => None,
-        }
-    }
-
-    fn text_to_write(&self) -> Option<impl Display> {
-        self.as_ref().map(Parameter::url_text)
-    }
-}
-
-const fn is_empty_or_dots(segment: &str) -> bool {
-    matches!(segment.as_bytes(), b"" | b"." | b"..")
-}
-
-fn unescaped(written_segment: &str) -> Option<Cow<'_, str>> {
-    percent_decode_str(written_segment).decode_utf8().ok()
-}
-
-/// What a segment written as `written_segment` writes for the parameter that goes there.
-fn text_written_as(written_segment: &str) -> TextWritten<'_> {
-    match unescaped(written_segment) {
-        Some(segment) if !is_empty_or_dots(&segment) => TextWritten::Once(segment),
-        _ => TextWritten::AsNoUrlWritesIt,
-    }
-}
-
-/// What a request writes for the parameter at a position, counted from the first.
-pub struct WrittenParameter<'request> {
-    pub(crate) position: usize,
-    pub(crate) text: TextWritten<'request>,
-}
-
-/// Prints one parameter in its place in a URL, escaped for that place.
-pub trait PrintsAParameter {
-    /// Prints `text`, or what the place shows for a parameter left out.
-    fn print(self, text: Option<impl Display>) -> fmt::Result;
-}
-
-/// The parameters of a [`UrlPattern`], in order: a tuple of the types of up to four of them.
-/// Only the library implements it.
-pub trait UrlParameters: sealed::Parameters + Sized + 'static {
-    /// The same parameters, borrowed from a URL that holds them.
-    type Borrowed<'url>;
-
-    /// The parameters a request writes, when each is written as a URL of the type writes it.
-    fn from_written_parameters<'request>(
-        written_parameters: impl Iterator<Item = WrittenParameter<'request>>,
-    ) -> Option<Self>;
-
-    /// Prints the parameter at `position`, counted from the first.
-    fn write_parameter_at(
-        parameters: &Self::Borrowed<'_>,
-        position: usize,
-        output: impl PrintsAParameter,
-    ) -> fmt::Result;
-
-    /// Writes the name of the type of the parameter at `position`, counted from the first.
-    fn write_type_name_of_parameter_at(position: usize, output: &mut impl Write) -> fmt::Result;
-}
-
-mod sealed {
-    pub trait Parameters {}
-
-    pub trait ParameterOrOptionOfOne {}
-}
-
-impl sealed::Parameters for () {}
-
-impl UrlParameters for () {
-    type Borrowed<'url> = ();
-
-    fn from_written_parameters<'request>(
-        _: impl Iterator<Item = WrittenParameter<'request>>,
-    ) -> Option<Self> {
-        Some(())
-    }
-
-    fn write_parameter_at((): &(), _: usize, _: impl PrintsAParameter) -> fmt::Result {
-        Ok(())
-    }
-
-    fn write_type_name_of_parameter_at(_: usize, _: &mut impl Write) -> fmt::Result {
-        Ok(())
     }
 }
 
@@ -563,7 +346,7 @@ macro_rules! a_url_pattern_takes_up_to_these_parameters {
                 &'static self,
             ) -> UrlPattern<($($before,)* $last,)> {
                 self.followed_by(UrlPathSegment::Parameter {
-                    position: $last_position,
+                    position: PositionAmongTheParameters($last_position),
                 })
             }
 
@@ -579,7 +362,7 @@ macro_rules! a_url_pattern_takes_up_to_these_parameters {
             ) -> UrlPattern<($($before,)* $last,)> {
                 self.with_query_parameter(NamedQueryParameter {
                     name,
-                    position: $last_position,
+                    position: PositionAmongTheParameters($last_position),
                 })
             }
         }
@@ -601,10 +384,10 @@ macro_rules! a_url_pattern_takes_up_to_these_parameters {
                 $(let mut $before = None;)*
                 let mut $last = None;
                 for WrittenParameter { position, text } in written_parameters {
-                    $(if position == $position {
+                    $(if position == PositionAmongTheParameters($position) {
                         $before = Some($before::from_text_written(text)?);
                     } else)*
-                    if position == $last_position {
+                    if position == PositionAmongTheParameters($last_position) {
                         $last = Some($last::from_text_written(text)?);
                     }
                 }
@@ -614,26 +397,26 @@ macro_rules! a_url_pattern_takes_up_to_these_parameters {
             #[allow(non_snake_case)]
             fn write_parameter_at(
                 ($($before,)* $last,): &Self::Borrowed<'_>,
-                position: usize,
+                position: PositionAmongTheParameters,
                 output: impl PrintsAParameter,
             ) -> fmt::Result {
-                $(if position == $position {
+                $(if position == PositionAmongTheParameters($position) {
                     return output.print($before.text_to_write());
                 })*
-                if position == $last_position {
+                if position == PositionAmongTheParameters($last_position) {
                     return output.print($last.text_to_write());
                 }
                 Ok(())
             }
 
             fn write_type_name_of_parameter_at(
-                position: usize,
+                position: PositionAmongTheParameters,
                 output: &mut impl Write,
             ) -> fmt::Result {
-                $(if position == $position {
+                $(if position == PositionAmongTheParameters($position) {
                     return output.write_str(type_name::<$before>());
                 })*
-                if position == $last_position {
+                if position == PositionAmongTheParameters($last_position) {
                     return output.write_str(type_name::<$last>());
                 }
                 Ok(())
@@ -651,11 +434,14 @@ a_url_pattern_takes_up_to_these_parameters!(; (A, 0), (B, 1), (C, 2), (D, 3));
 
 #[cfg(test)]
 mod tests {
-    use std::fmt;
+    use std::{collections::HashSet, fmt};
 
     use proptest::prelude::*;
 
-    use super::{UrlPathSegment, UrlPattern, UrlPatternTheCompilerAccepts};
+    use super::{
+        NamedQueryParameter, PositionAmongTheParameters, UrlPathSegment, UrlPattern,
+        UrlPatternTheCompilerAccepts,
+    };
 
     const DOCTORS: UrlPattern = UrlPattern::ROOT.segment("doctors");
     const DOCTOR: UrlPattern<(u64,)> = DOCTORS.parameter::<u64>();
@@ -691,6 +477,25 @@ mod tests {
 
     proptest! {
         #[test]
+        fn a_pattern_holds_two_query_parameters_of_one_name_only_when_two_of_their_names_are_the_same_text(
+            names_in_order in prop::collection::vec("[ab]{0,2}", 0..5),
+        ) {
+            let mut pattern = UrlPattern::ROOT;
+            for (position, name) in names_in_order.iter().enumerate() {
+                pattern = kept_until_the_tests_end(pattern).with_query_parameter(NamedQueryParameter {
+                    name: name.clone().leak(),
+                    position: PositionAmongTheParameters(position),
+                });
+            }
+            let different_names = names_in_order.iter().collect::<HashSet<_>>();
+
+            prop_assert_eq!(
+                pattern.holds_two_query_parameters_of_one_name(),
+                different_names.len() < names_in_order.len()
+            );
+        }
+
+        #[test]
         fn a_pattern_holds_a_text_segment_that_is_empty_or_dots_only_when_one_of_its_texts_is_one(
             text_or_parameter_of_each_segment in
                 prop::collection::vec(prop::option::of("[./a]{0,3}"), 0..6),
@@ -699,7 +504,9 @@ mod tests {
             for (position, text) in text_or_parameter_of_each_segment.iter().enumerate() {
                 pattern = kept_until_the_tests_end(pattern).followed_by(match text {
                     Some(text) => UrlPathSegment::Text(text.clone().leak()),
-                    None => UrlPathSegment::Parameter { position },
+                    None => UrlPathSegment::Parameter {
+                        position: PositionAmongTheParameters(position),
+                    },
                 });
             }
 

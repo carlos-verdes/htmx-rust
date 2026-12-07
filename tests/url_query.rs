@@ -269,6 +269,42 @@ fn a_url_prints_its_path_as_a_text_that_holds_no_query() {
     assert!(!url.prints_its_path_as("/doctors?name=smith&page=2"));
 }
 
+#[derive(Debug, PartialEq)]
+struct HomeUrl {
+    page: Option<u64>,
+}
+
+impl ResourceUrl for HomeUrl {
+    type Parameters = (Option<u64>,);
+
+    const PATTERN: UrlPattern<Self::Parameters> =
+        UrlPattern::ROOT.query_parameter::<Option<u64>>("page");
+
+    fn from_parameters((page,): Self::Parameters) -> Self {
+        Self { page }
+    }
+
+    fn parameters(&self) -> (&Option<u64>,) {
+        (&self.page,)
+    }
+}
+
+#[test]
+fn a_url_with_no_segment_reads_the_query_it_prints() {
+    let second_page = HomeUrl { page: Some(2) };
+
+    assert_eq!(second_page.display().to_string(), "/?page=2");
+    assert_eq!(
+        HomeUrl::from_path_and_query("/", Some("page=2")),
+        Some(second_page)
+    );
+    assert_eq!(HomeUrl::from_path("/"), Some(HomeUrl { page: None }));
+    assert_eq!(
+        HomeUrl::from_path_and_query("/doctors", Some("page=2")),
+        None
+    );
+}
+
 fn a_name_a_url_reads_back() -> impl Strategy<Value = Option<String>> {
     prop::option::of(
         any::<String>().prop_filter("an empty text reads as a parameter left out", |name| {
@@ -288,18 +324,19 @@ proptest! {
         day in any::<String>(),
         doctor in any::<u64>(),
         page in any::<u64>(),
-        names_in_any_order in Just(["day", "page", "mode"]).prop_shuffle(),
+        any_order in Just([0_usize, 1, 2]).prop_shuffle(),
     ) {
         let url = DoctorAppointmentsOfADayUrl { day, doctor, page: Some(page) };
         let printed = url.display().to_string();
         let (path, printed_query) = printed.split_once('?').unwrap_or((&printed, ""));
-        let query = names_in_any_order
-            .map(|name| {
-                printed_query
-                    .split('&')
-                    .find(|written| written.starts_with(name))
-                    .unwrap_or("mode=dark")
-            })
+        let written_parameters = printed_query
+            .split('&')
+            .chain(["mode=dark"])
+            .collect::<Vec<_>>();
+        let query = any_order
+            .iter()
+            .filter_map(|place| written_parameters.get(*place).copied())
+            .collect::<Vec<_>>()
             .join("&");
 
         prop_assert_eq!(

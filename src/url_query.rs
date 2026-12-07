@@ -5,48 +5,14 @@ use std::{
 
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
 
-use crate::url_pattern::{PrintsAParameter, UrlPieces};
+use crate::url_parameter::{PositionAmongTheParameters, PrintsAParameter, TextWritten};
 
 /// A parameter a URL writes in its query: the name it is written with, and its position among
-/// the parameters of its URL type, counted from the first.
+/// the parameters of its URL type.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct NamedQueryParameter {
     pub(crate) name: &'static str,
-    pub(crate) position: usize,
-}
-
-impl UrlPieces<NamedQueryParameter> {
-    pub(crate) const fn hold_two_of_one_name(&self) -> bool {
-        let mut parameters_not_yet_looked_at = Some(self);
-        while let Some(UrlPieces { last, before }) = parameters_not_yet_looked_at {
-            let mut parameters_before = *before;
-            while let Some(earlier) = parameters_before {
-                if are_the_same_text(last.name, earlier.last.name) {
-                    return true;
-                }
-                parameters_before = earlier.before;
-            }
-            parameters_not_yet_looked_at = *before;
-        }
-        false
-    }
-}
-
-const fn are_the_same_text(one: &str, other: &str) -> bool {
-    let mut one = one.as_bytes();
-    let mut other = other.as_bytes();
-    loop {
-        match (one, other) {
-            ([], []) => return true,
-            ([first_of_one, rest_of_one @ ..], [first_of_other, rest_of_other @ ..])
-                if *first_of_one == *first_of_other =>
-            {
-                one = rest_of_one;
-                other = rest_of_other;
-            }
-            _ => return false,
-        }
-    }
+    pub(crate) position: PositionAmongTheParameters,
 }
 
 /// What `query` writes for the parameter named `name`.
@@ -65,14 +31,6 @@ pub(crate) fn text_written_for<'query>(name: &str, query: &'query str) -> TextWr
         };
     }
     text_written
-}
-
-/// What a request writes for one parameter.
-pub enum TextWritten<'request> {
-    Never,
-    Once(Cow<'request, str>),
-    /// More than once, or as what is not text.
-    AsNoUrlWritesIt,
 }
 
 fn unescaped_as_a_form_sends_it(written: &str) -> Option<Cow<'_, str>> {
@@ -160,43 +118,12 @@ impl Write for EscapedAsAFormSendsIt<'_, '_> {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::HashSet;
-
     use proptest::prelude::*;
 
-    use super::{NamedQueryParameter, TextWritten, text_written_for};
-    use crate::url_pattern::UrlPieces;
-
-    fn query_parameters(names: &[&'static str]) -> Option<UrlPieces<NamedQueryParameter>> {
-        names
-            .iter()
-            .enumerate()
-            .fold(None, |before, (position, name)| {
-                Some(UrlPieces {
-                    last: NamedQueryParameter { name, position },
-                    before: before.map(|before| &*Box::leak(Box::new(before))),
-                })
-            })
-    }
+    use super::text_written_for;
+    use crate::url_parameter::TextWritten;
 
     proptest! {
-        #[test]
-        fn query_parameters_hold_two_of_one_name_only_when_two_of_their_names_are_the_same_text(
-            names_in_order in prop::collection::vec("[ab]{0,2}", 1..5),
-        ) {
-            let different_names = names_in_order.iter().collect::<HashSet<_>>();
-            let names_kept_until_the_tests_end = names_in_order
-                .iter()
-                .map(|name| &*name.clone().leak())
-                .collect::<Vec<&'static str>>();
-
-            prop_assert_eq!(
-                query_parameters(&names_kept_until_the_tests_end)
-                    .is_some_and(|query_parameters| query_parameters.hold_two_of_one_name()),
-                different_names.len() < names_in_order.len()
-            );
-        }
-
         #[test]
         fn a_query_writes_nothing_for_a_name_it_does_not_hold(
             query in "([a-c]{1,2}(=[a-c%+]{0,3})?&){0,4}",

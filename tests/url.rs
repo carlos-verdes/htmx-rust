@@ -446,7 +446,7 @@ fn a_url_prints_its_path_as_its_own_text_and_no_other_spelling_that_reads_as_it(
 
 proptest! {
     #[test]
-    fn a_url_prints_its_path_as_a_text_only_when_that_text_equals_what_it_displays(
+    fn a_url_with_no_query_prints_its_path_as_a_text_only_when_that_text_equals_what_it_displays(
         doctor in any::<u64>(),
         appointment in a_text_of_a_parameter(),
         any_text in ".*",

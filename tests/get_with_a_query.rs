@@ -9,6 +9,7 @@ use axum::{
 use htmx_rust::{
     Answer, Get, Html, Resource, ResourceUrl, ResourceUrlAsText, UrlPattern, UrlRoutes, View,
 };
+use proptest::prelude::*;
 use tower::ServiceExt;
 
 const NO_SEARCH: [DoctorAppointmentsUrl; 0] = [];
@@ -16,6 +17,7 @@ const NO_SEARCH: [DoctorAppointmentsUrl; 0] = [];
 #[derive(Clone, Default)]
 struct Clinic {
     appointments_searched_for: Arc<Mutex<Vec<DoctorAppointmentsUrl>>>,
+    queries_of_the_requests: Arc<Mutex<Vec<Option<String>>>>,
 }
 
 impl Clinic {
@@ -28,6 +30,17 @@ impl Clinic {
 
     fn appointments_searched_for(&self) -> Vec<DoctorAppointmentsUrl> {
         self.appointments_searched_for.lock().unwrap().clone()
+    }
+
+    fn keep_the_query_of(&self, request: &Parts) {
+        self.queries_of_the_requests
+            .lock()
+            .unwrap()
+            .push(request.uri.query().map(str::to_owned));
+    }
+
+    fn queries_of_the_requests(&self) -> Vec<Option<String>> {
+        self.queries_of_the_requests.lock().unwrap().clone()
     }
 }
 
@@ -71,7 +84,6 @@ fn appointments_of_doctor_7(patient: Option<&str>, page: Option<u64>) -> DoctorA
 
 struct AppointmentsFound {
     search: DoctorAppointmentsUrl,
-    query_of_the_request: Option<String>,
 }
 
 impl Resource for AppointmentsFound {
@@ -86,11 +98,7 @@ struct AppointmentsFoundView(AppointmentsFound);
 
 impl View for AppointmentsFoundView {
     fn draw(&self) -> Html {
-        Html::trusted(format!(
-            "<p>{} asked with {:?}</p>",
-            self.0.canonical_url().display(),
-            self.0.query_of_the_request
-        ))
+        Html::trusted(format!("<p>{}</p>", self.0.canonical_url().display()))
     }
 }
 
@@ -101,10 +109,8 @@ impl Get for DoctorAppointmentsUrl {
 
     async fn get(self, request: &Parts, clinic: &Clinic) -> AppointmentsFound {
         clinic.search_appointments(&self);
-        AppointmentsFound {
-            search: self,
-            query_of_the_request: request.uri.query().map(str::to_owned),
-        }
+        clinic.keep_the_query_of(request);
+        AppointmentsFound { search: self }
     }
 
     fn present(appointments_found: AppointmentsFound) -> Answer<AppointmentsFoundView> {
@@ -202,8 +208,12 @@ async fn the_controller_receives_the_query_of_the_request_as_it_was_sent() {
     .await;
 
     assert_eq!(
+        clinic.queries_of_the_requests(),
+        [Some("mode=dark&page=02&patient=".to_owned())]
+    );
+    assert_eq!(
         body_of(response).await,
-        "<p>/doctors/7/appointments?page=2 asked with Some(\"mode=dark&page=02&patient=\")</p>"
+        "<p>/doctors/7/appointments?page=2</p>"
     );
 }
 
@@ -222,6 +232,32 @@ async fn a_query_that_does_not_read_as_a_url_of_its_route_answers_404_and_calls_
         assert_eq!(response.status(), StatusCode::NOT_FOUND, "{url}");
     }
     assert_eq!(clinic.appointments_searched_for(), NO_SEARCH);
+}
+
+proptest! {
+    #[test]
+    fn another_spelling_of_the_path_answers_308_with_any_query_that_reads_as_it_was_sent(
+        query in "((patient|page|mode)(=([0-9a-z+=/?:@]|%[0-9A-F]{2}){0,3})?&){0,3}",
+    ) {
+        let app = app(&Clinic::default());
+        let runtime = tokio::runtime::Builder::new_current_thread().build().unwrap();
+        let printed_path_and_query = format!("/doctors/7/appointments?{query}");
+        let another_spelling = format!("/doctors/007/appointments?{query}");
+
+        let at_the_printed_path = runtime.block_on(answer_of_get(&app, &printed_path_and_query));
+        let at_another_spelling = runtime.block_on(answer_of_get(&app, &another_spelling));
+
+        if at_the_printed_path.status() == StatusCode::OK {
+            prop_assert_eq!(at_another_spelling.status(), StatusCode::PERMANENT_REDIRECT);
+            prop_assert_eq!(
+                at_another_spelling.headers().get(LOCATION).unwrap(),
+                &printed_path_and_query
+            );
+        } else {
+            prop_assert_eq!(at_the_printed_path.status(), StatusCode::NOT_FOUND);
+            prop_assert_eq!(at_another_spelling.status(), StatusCode::NOT_FOUND);
+        }
+    }
 }
 
 #[tokio::test]
@@ -280,7 +316,7 @@ struct AppointmentsOfADayView(AppointmentsOfADay);
 
 impl View for AppointmentsOfADayView {
     fn draw(&self) -> Html {
-        Html::trusted(format!("<h1>Appointments of {}</h1>", self.0.day))
+        Html::trusted(format!("<p>{}</p>", self.0.canonical_url().display()))
     }
 }
 
@@ -325,7 +361,7 @@ async fn a_request_with_the_parameter_every_url_of_the_type_writes_answers_200()
     let response = answer_of_get(&app, "/appointments?day=monday").await;
 
     assert_eq!(response.status(), StatusCode::OK);
-    assert_eq!(body_of(response).await, "<h1>Appointments of monday</h1>");
+    assert_eq!(body_of(response).await, "<p>/appointments?day=monday</p>");
 }
 
 struct DoctorAppointmentsOfAPageUrl {

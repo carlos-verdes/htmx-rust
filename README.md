@@ -6,7 +6,7 @@ Server-rendered Rust web apps with [htmx](https://htmx.org) and [axum](https://g
 
 ## How a request is answered
 
-A request is a URL and a method. Each kind of URL is a type that says its path, and the app names the URL types it answers: the library builds a plain `axum::Router` from them.
+A request is a URL and a method. Each kind of URL is a type that describes its URLs in a pattern, their path and the parameters of their query, and the app names the URL types it answers: the library builds a plain `axum::Router` from them.
 
 The library decides neither precedence nor exclusivity between routes: axum does. `/doctors/new` beside `/doctors/{doctor}` are two routes, and axum says which one answers `/doctors/new`. What axum refuses, two routes at one place such as `/doctors/{doctor}` for two URL types, the app receives as an error that names both types and the lines that added them, when it builds its router. What the library can know sooner, the compiler says: a URL type whose path holds a text segment that is empty, `.` or `..` does not compile. `cargo build`, `cargo test` and `cargo run` say so; `cargo check` does not.
 
