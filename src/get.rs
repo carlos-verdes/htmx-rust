@@ -1,6 +1,6 @@
 use axum::http::request::Parts;
 
-use crate::{Answer, Resource, ResourceUrl, View};
+use crate::{Answer, Resource, ResourceUrl, UpLink, UpUrl, View};
 
 /// What answers GET at a URL: its controller and its presenter.
 ///
@@ -8,7 +8,7 @@ use crate::{Answer, Resource, ResourceUrl, View};
 ///
 /// ```compile_fail,E0277
 /// use axum::http::request::Parts;
-/// use htmx_rust::{Answer, Get, Html, ResourceUrl, UrlPattern, View};
+/// use htmx_rust::{Answer, Get, Html, NoUrl, ResourceUrl, UpLink, UrlPattern, View};
 ///
 /// pub struct DoctorsUrl;
 ///
@@ -26,9 +26,17 @@ use crate::{Answer, Resource, ResourceUrl, View};
 ///
 /// pub struct Doctors;
 ///
+/// impl UpLink for Doctors {
+///     type Url = NoUrl;
+/// }
+///
 /// pub struct DoctorsView(Doctors);
 ///
 /// impl View for DoctorsView {
+///     fn draw_head(&self) -> Html {
+///         Html::trusted("<title>Doctors</title>")
+///     }
+///
 ///     fn draw(&self) -> Html {
 ///         Html::trusted("<h1>Doctors</h1>")
 ///     }
@@ -52,7 +60,7 @@ pub trait Get: ResourceUrl {
     /// What the app's use cases are called on.
     type State;
     /// What the use case returns.
-    type Resource: Resource;
+    type Resource: Resource + UpLink<Url: UpUrl<Self::State>>;
     type View: View;
 
     /// The controller: receives its URL, calls one use case, and is the only piece that waits.

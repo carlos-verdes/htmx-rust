@@ -10,12 +10,12 @@ use axum::{
     Router,
     extract::{Request, State},
     http::{StatusCode, request::Parts},
-    response::{IntoResponse, Redirect, Response},
+    response::{self, IntoResponse, Redirect, Response},
     routing::{self, MethodRouter},
 };
 
 use crate::{
-    Get, ResourceUrlAsText, UrlParameters, url::path_text,
+    DrawnInOutlet, Get, ResourceUrlAsText, UpLink, UpUrl, UrlParameters, View, url::path_text,
     url_pattern::UrlPatternTheCompilerAccepts,
 };
 
@@ -137,14 +137,31 @@ fn path_with_the_type_of_each_parameter<Parameters: UrlParameters>(
 }
 
 /// Answers GET at a path axum routed to `U` with what the controller and the presenter of `U`
-/// give, unless the library answers before them.
-async fn answer_get<U: Get>(State(state): State<U::State>, request: Request) -> Response {
+/// give, drawn inside the views its `up` links lead to, unless the library answers before them.
+async fn answer_get<U: Get>(State(state): State<U::State>, request: Request) -> Response
+where
+    U::State: Sync,
+{
     let (request, _body) = request.into_parts();
     let url = match url_or_answer_before_the_controller::<U>(&request) {
         ControlFlow::Continue(url) => url,
         ControlFlow::Break(answer_before_the_controller) => return answer_before_the_controller,
     };
-    U::present(url.get(&request, &state).await).into_response()
+    let (up_url_and_head, content) = {
+        let resource = url.get(&request, &state).await;
+        let up_url = resource.up_url();
+        let view = U::present(resource).into_view();
+        (up_url.map(|up_url| (up_url, view.draw_head())), view.draw())
+    };
+    let document = match up_url_and_head {
+        None => content,
+        Some((up_url, head)) => {
+            up_url
+                .draw_views_around(DrawnInOutlet { head, content }, &request, &state)
+                .await
+        }
+    };
+    response::Html(String::from(document)).into_response()
 }
 
 /// The URL of `U` the request asks for, when its path is the text that URL prints. Otherwise

@@ -14,8 +14,8 @@ use axum::{
     response::Response,
 };
 use htmx_rust::{
-    Answer, Get, Html, Resource, ResourceUrl, ResourceUrlAsText, UrlParameter, UrlPattern,
-    UrlRoutes, View,
+    Answer, Get, Html, NoUrl, Resource, ResourceUrl, ResourceUrlAsText, UpLink, UrlParameter,
+    UrlPattern, UrlRoutes, View,
 };
 use proptest::prelude::*;
 use tower::ServiceExt;
@@ -58,9 +58,17 @@ impl Resource for Home {
     }
 }
 
+impl UpLink for Home {
+    type Url = NoUrl;
+}
+
 struct HomeView(Home);
 
 impl View for HomeView {
+    fn draw_head(&self) -> Html {
+        Html::default()
+    }
+
     fn draw(&self) -> Html {
         Html::trusted(format!("<h1>{}</h1>", self.0.clinic))
     }
@@ -144,9 +152,17 @@ impl Resource for Doctor {
     }
 }
 
+impl UpLink for Doctor {
+    type Url = NoUrl;
+}
+
 struct DoctorView(Doctor);
 
 impl View for DoctorView {
+    fn draw_head(&self) -> Html {
+        Html::default()
+    }
+
     fn draw(&self) -> Html {
         Html::trusted(format!("<h1>Doctor {}</h1>", self.0.number))
     }
@@ -241,6 +257,10 @@ a_url_type_with_no_parameter_at!(DoctorOnDutyUrl, UrlPattern::ROOT.segment("doct
 struct LinkToDoctorView(Doctor);
 
 impl View for LinkToDoctorView {
+    fn draw_head(&self) -> Html {
+        Html::default()
+    }
+
     fn draw(&self) -> Html {
         Html::trusted(format!(
             "<a href=\"{}\">Doctor {}</a>",

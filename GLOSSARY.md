@@ -55,8 +55,12 @@ What a presenter gives for a request: a status, a `Location` when the status nee
 _Avoid_: Outcome, result
 
 **View**:
-What draws resources as HTML: their state and their URLs.
+What draws resources as HTML: their state and their URLs. It draws its content and, apart from it, its head.
 _Avoid_: Page, screen, section, template. Layout: a layout is how a view arranges its space (columns, a grid, a collapsible panel), which is the app's own markup
+
+**Head**:
+What a view adds to the `<head>` of the document it is drawn in, such as its title and its canonical link. The head of the innermost view is the one drawn.
+_Avoid_: Meta, metadata
 
 **Outlet**:
 The one place in a view where another view is drawn: the URL decides which, not the code that uses the view.

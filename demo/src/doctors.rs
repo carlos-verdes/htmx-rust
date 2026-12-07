@@ -1,13 +1,13 @@
 use axum::http::request::Parts;
 use htmx_rust::{
     Answer, Get, Html, RelatedUrl, Resource, ResourceUrl, ResourceUrlAsText, UrlPattern, View,
-    relation::{Next, Previous},
+    relation::{Next, Previous, Up},
 };
 use maud::html;
 
 use crate::{
-    clinic::Clinic, doctor::Doctor, document::document, page_number::PageNumber,
-    specialty::Specialty,
+    clinic::Clinic, doctor::Doctor, head::title_and_canonical_link, home::HomeUrl,
+    page_number::PageNumber, specialty::Specialty,
 };
 
 #[derive(Clone, Copy)]
@@ -95,6 +95,14 @@ impl Resource for DoctorsFound {
     }
 }
 
+impl RelatedUrl<Up> for DoctorsFound {
+    type Url = HomeUrl;
+
+    fn related_url(&self, _: Up) -> Option<HomeUrl> {
+        Some(HomeUrl)
+    }
+}
+
 impl RelatedUrl<Next> for DoctorsFound {
     type Url = DoctorsUrl;
 
@@ -115,46 +123,59 @@ impl RelatedUrl<Previous> for DoctorsFound {
 
 pub struct DoctorsFoundView(DoctorsFound);
 
-impl View for DoctorsFoundView {
-    fn draw(&self) -> Html {
-        let found = &self.0;
-        let searched = found
+impl DoctorsFoundView {
+    fn name_of_what_was_searched(&self) -> &'static str {
+        self.0
             .searched
             .specialty
-            .map_or("All doctors", Specialty::name);
-        let page = found.searched.page;
+            .map_or("All doctors", Specialty::name)
+    }
+}
+
+impl View for DoctorsFoundView {
+    fn draw_head(&self) -> Html {
+        let found = &self.0;
+        title_and_canonical_link(
+            &format!(
+                "{}, page {}",
+                self.name_of_what_was_searched(),
+                found.searched.page
+            ),
+            found.canonical_url().display(),
+        )
+    }
+
+    fn draw(&self) -> Html {
+        let found = &self.0;
         let previous = found.related_url(Previous);
         let next = found.related_url(Next);
-        document(
-            &format!("{searched}, page {page}"),
-            found.canonical_url().display(),
-            html! {
-                h1 { (searched) }
-                p { "Page " (page) }
-                @if found.doctors.is_empty() {
-                    p { "No doctors on this page." }
+        html! {
+            h1 { (self.name_of_what_was_searched()) }
+            p { "Page " (found.searched.page) }
+            @if found.doctors.is_empty() {
+                p { "No doctors on this page." }
+            }
+            ul {
+                @for doctor in &found.doctors {
+                    li {
+                        a href=(doctor.canonical_url().display()) { (doctor.name) }
+                        ", " (doctor.specialty.name())
+                    }
                 }
-                ul {
-                    @for doctor in &found.doctors {
-                        li {
-                            a href=(doctor.canonical_url().display()) { (doctor.name) }
-                            ", " (doctor.specialty.name())
+            }
+            @if previous.is_some() || next.is_some() {
+                nav {
+                    ul {
+                        @if let Some(previous) = previous {
+                            li { a rel="prev" href=(previous.display()) { "Previous" } }
+                        }
+                        @if let Some(next) = next {
+                            li { a rel="next" href=(next.display()) { "Next" } }
                         }
                     }
                 }
-                @if previous.is_some() || next.is_some() {
-                    nav {
-                        ul {
-                            @if let Some(previous) = previous {
-                                li { a rel="prev" href=(previous.display()) { "Previous" } }
-                            }
-                            @if let Some(next) = next {
-                                li { a rel="next" href=(next.display()) { "Next" } }
-                            }
-                        }
-                    }
-                }
-            },
-        )
+            }
+        }
+        .into()
     }
 }
