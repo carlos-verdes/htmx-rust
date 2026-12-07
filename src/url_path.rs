@@ -74,7 +74,7 @@ impl<Parameters: 'static> UrlPath<Parameters> {
     ///
     /// A URL type whose path holds a `text` that is empty, `.` or `..` does not compile once a
     /// URL of it is printed, read or routed: a segment is never one of them
-    /// ([`UrlPathParameter`] says why).
+    /// ([`UrlParameter`] says why).
     pub const fn segment(&'static self, text: &'static str) -> Self {
         self.followed_by(UrlPathSegment::Text(text))
     }
@@ -110,9 +110,9 @@ impl<Parameters> UrlPath<Parameters> {
 
 /// The path of a URL type, which the compiler refuses when a text segment of it is empty, `.`
 /// or `..`. A path is read, printed and routed only as one of these.
-pub(crate) struct UrlPathWithoutATextSegmentThatIsEmptyOrDots<Parameters>(UrlPath<Parameters>);
+pub(crate) struct UrlPathThatReadsWhatItPrints<Parameters>(UrlPath<Parameters>);
 
-impl<Parameters: UrlPathParameters> UrlPathWithoutATextSegmentThatIsEmptyOrDots<Parameters> {
+impl<Parameters: UrlParameters> UrlPathThatReadsWhatItPrints<Parameters> {
     pub(crate) fn of<Url: ResourceUrl<Parameters = Parameters>>() -> Self {
         const {
             if Url::PATH.holds_a_text_segment_that_is_empty_or_dots() {
@@ -171,7 +171,7 @@ impl<Parameters: UrlPathParameters> UrlPathWithoutATextSegmentThatIsEmptyOrDots<
     }
 }
 
-impl<Parameters> UrlPathWithoutATextSegmentThatIsEmptyOrDots<Parameters> {
+impl<Parameters> UrlPathThatReadsWhatItPrints<Parameters> {
     /// Writes this path with what `write_parameter_at` writes where the parameter at each
     /// position goes, counted from the first.
     pub(crate) fn write_with_each_parameter_written_by(
@@ -297,22 +297,22 @@ impl Write for PrintedSegment<'_, '_> {
 /// (`//doctors`) as a link to another site. So a path that holds one of them reads as no URL,
 /// and a parameter that gives one of them is printed as `%FF`, a segment that reads as no URL:
 /// its link finds nothing, and nothing else.
-pub trait UrlPathParameter: Sized + 'static {
+pub trait UrlParameter: Sized + 'static {
     /// The parameter written as `segment`, when `segment` is one.
-    fn from_url_path_segment(segment: &str) -> Option<Self>;
+    fn from_url_text(segment: &str) -> Option<Self>;
 
     /// What this parameter prints in its segment.
-    fn url_path_segment(&self) -> impl Display;
+    fn url_text(&self) -> impl Display;
 }
 
 macro_rules! an_integer_is_a_url_path_parameter {
     ($($integer:ty),+) => {$(
-        impl UrlPathParameter for $integer {
-            fn from_url_path_segment(segment: &str) -> Option<Self> {
+        impl UrlParameter for $integer {
+            fn from_url_text(segment: &str) -> Option<Self> {
                 segment.parse().ok()
             }
 
-            fn url_path_segment(&self) -> impl Display {
+            fn url_text(&self) -> impl Display {
                 self
             }
         }
@@ -331,17 +331,17 @@ fn unescaped(written_segment: &str) -> Option<Cow<'_, str>> {
     percent_decode_str(written_segment).decode_utf8().ok()
 }
 
-fn parameter_in<Parameter: UrlPathParameter>(written_segment: &str) -> Option<Parameter> {
+fn parameter_in<Parameter: UrlParameter>(written_segment: &str) -> Option<Parameter> {
     let segment = unescaped(written_segment)?;
     if is_empty_or_dots(&segment) {
         return None;
     }
-    Parameter::from_url_path_segment(&segment)
+    Parameter::from_url_text(&segment)
 }
 
 /// The parameters of a [`UrlPath`], in order: a tuple of the types of up to four of them.
 /// Only the library implements it.
-pub trait UrlPathParameters: sealed::Sealed + Sized + 'static {
+pub trait UrlParameters: sealed::Sealed + Sized + 'static {
     /// The same parameters, borrowed from a URL that holds them.
     type Borrowed<'url>;
 
@@ -367,7 +367,7 @@ mod sealed {
 
 impl sealed::Sealed for () {}
 
-impl UrlPathParameters for () {
+impl UrlParameters for () {
     type Borrowed<'url> = ();
 
     fn from_positions_and_written_segments<'path>(
@@ -392,9 +392,9 @@ macro_rules! a_url_path_takes_up_to_these_parameters {
         ($last:ident, $last_position:literal)
         $(, ($after:ident, $after_position:literal))*
     ) => {
-        impl<$($before: UrlPathParameter),*> UrlPath<($($before,)*)> {
+        impl<$($before: UrlParameter),*> UrlPath<($($before,)*)> {
             /// This path followed by a segment that holds one more parameter.
-            pub const fn parameter<$last: UrlPathParameter>(
+            pub const fn parameter<$last: UrlParameter>(
                 &'static self,
             ) -> UrlPath<($($before,)* $last,)> {
                 self.followed_by(UrlPathSegment::Parameter {
@@ -403,12 +403,12 @@ macro_rules! a_url_path_takes_up_to_these_parameters {
             }
         }
 
-        impl<$($before: UrlPathParameter,)* $last: UrlPathParameter> sealed::Sealed
+        impl<$($before: UrlParameter,)* $last: UrlParameter> sealed::Sealed
             for ($($before,)* $last,)
         {
         }
 
-        impl<$($before: UrlPathParameter,)* $last: UrlPathParameter> UrlPathParameters
+        impl<$($before: UrlParameter,)* $last: UrlParameter> UrlParameters
             for ($($before,)* $last,)
         {
             type Borrowed<'url> = ($(&'url $before,)* &'url $last,);
@@ -437,10 +437,10 @@ macro_rules! a_url_path_takes_up_to_these_parameters {
                 output: &mut impl Write,
             ) -> fmt::Result {
                 $(if position == $position {
-                    return write!(output, "{}", $before.url_path_segment());
+                    return write!(output, "{}", $before.url_text());
                 })*
                 if position == $last_position {
-                    return write!(output, "{}", $last.url_path_segment());
+                    return write!(output, "{}", $last.url_text());
                 }
                 Ok(())
             }
@@ -474,7 +474,7 @@ mod tests {
 
     use proptest::prelude::*;
 
-    use super::{UrlPath, UrlPathSegment, UrlPathWithoutATextSegmentThatIsEmptyOrDots};
+    use super::{UrlPath, UrlPathSegment, UrlPathThatReadsWhatItPrints};
 
     const DOCTORS: UrlPath = UrlPath::ROOT.segment("doctors");
     const DOCTOR: UrlPath<(u64,)> = DOCTORS.parameter::<u64>();
@@ -538,7 +538,7 @@ mod tests {
                 path = kept_until_the_tests_end(path).segment(text.clone().leak());
             }
             prop_assume!(!path.holds_a_text_segment_that_is_empty_or_dots());
-            let path = UrlPathWithoutATextSegmentThatIsEmptyOrDots(path);
+            let path = UrlPathThatReadsWhatItPrints(path);
 
             let printed = fmt::from_fn(|output| path.write(&(), output)).to_string();
 

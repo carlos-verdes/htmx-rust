@@ -1,17 +1,17 @@
 use std::fmt::Display;
 
-use htmx_rust::{ResourceUrl, ResourceUrlAsText, UrlPath, UrlPathParameter};
+use htmx_rust::{ResourceUrl, ResourceUrlAsText, UrlParameter, UrlPath};
 use proptest::prelude::*;
 
 #[derive(Debug, Clone, PartialEq)]
 struct DoctorUrn(u64);
 
-impl UrlPathParameter for DoctorUrn {
-    fn from_url_path_segment(segment: &str) -> Option<Self> {
+impl UrlParameter for DoctorUrn {
+    fn from_url_text(segment: &str) -> Option<Self> {
         segment.parse().ok().map(Self)
     }
 
-    fn url_path_segment(&self) -> impl Display {
+    fn url_text(&self) -> impl Display {
         self.0
     }
 }
@@ -19,12 +19,12 @@ impl UrlPathParameter for DoctorUrn {
 #[derive(Debug, Clone, PartialEq)]
 struct AppointmentUrn(String);
 
-impl UrlPathParameter for AppointmentUrn {
-    fn from_url_path_segment(segment: &str) -> Option<Self> {
+impl UrlParameter for AppointmentUrn {
+    fn from_url_text(segment: &str) -> Option<Self> {
         Some(Self(segment.to_owned()))
     }
 
-    fn url_path_segment(&self) -> impl Display {
+    fn url_text(&self) -> impl Display {
         &self.0
     }
 }
@@ -212,12 +212,12 @@ fn a_parameter_that_gives_its_dots_one_at_a_time_prints_as_one_that_gives_them_a
     #[derive(Debug, PartialEq)]
     struct PrescriptionName(String);
 
-    impl UrlPathParameter for PrescriptionName {
-        fn from_url_path_segment(segment: &str) -> Option<Self> {
+    impl UrlParameter for PrescriptionName {
+        fn from_url_text(segment: &str) -> Option<Self> {
             Some(Self(segment.to_owned()))
         }
 
-        fn url_path_segment(&self) -> impl Display {
+        fn url_text(&self) -> impl Display {
             EachCharacterAlone(&self.0)
         }
     }

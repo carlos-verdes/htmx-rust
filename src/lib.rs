@@ -17,6 +17,6 @@ pub use html::Html;
 pub use related_url::RelatedUrl;
 pub use resource::Resource;
 pub use url::{ResourceUrl, ResourceUrlAsText};
-pub use url_path::{UrlPath, UrlPathParameter, UrlPathParameters};
+pub use url_path::{UrlParameter, UrlParameters, UrlPath};
 pub use url_routes::{UrlRoutes, UrlRoutesAtOnePlace};
 pub use view::View;

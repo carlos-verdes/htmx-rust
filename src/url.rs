@@ -1,6 +1,6 @@
 use std::fmt::{self, Display, Write};
 
-use crate::{UrlPath, UrlPathParameters, url_path::UrlPathWithoutATextSegmentThatIsEmptyOrDots};
+use crate::{UrlParameters, UrlPath, url_path::UrlPathThatReadsWhatItPrints};
 
 /// A type whose values are the URLs of one kind, such as the URLs of a doctor's appointments.
 ///
@@ -62,7 +62,7 @@ use crate::{UrlPath, UrlPathParameters, url_path::UrlPathWithoutATextSegmentThat
 /// }
 /// ```
 ///
-/// Neither does a parameter whose type is not a [`UrlPathParameter`](crate::UrlPathParameter):
+/// Neither does a parameter whose type is not a [`UrlParameter`](crate::UrlParameter):
 ///
 /// ```compile_fail,E0277
 /// # use htmx_rust::UrlPath;
@@ -95,14 +95,14 @@ use crate::{UrlPath, UrlPathParameters, url_path::UrlPathWithoutATextSegmentThat
 /// ```
 pub trait ResourceUrl: Sized {
     /// The types of the parameters of [`Self::PATH`], in order.
-    type Parameters: UrlPathParameters;
+    type Parameters: UrlParameters;
 
     /// Where the URLs of this type are found.
     const PATH: UrlPath<Self::Parameters>;
 
     fn from_parameters(parameters: Self::Parameters) -> Self;
 
-    fn parameters(&self) -> <Self::Parameters as UrlPathParameters>::Borrowed<'_>;
+    fn parameters(&self) -> <Self::Parameters as UrlParameters>::Borrowed<'_>;
 }
 
 /// The URLs of a URL type as text: read from a path and printed, both as [`ResourceUrl::PATH`]
@@ -188,7 +188,7 @@ pub trait ResourceUrl: Sized {
 pub trait ResourceUrlAsText: ResourceUrl {
     /// The URL written as `path`, when `path` is written as [`ResourceUrl::PATH`] says.
     fn from_path(path: &str) -> Option<Self> {
-        UrlPathWithoutATextSegmentThatIsEmptyOrDots::of::<Self>()
+        UrlPathThatReadsWhatItPrints::of::<Self>()
             .parameters_in(path)
             .map(Self::from_parameters)
     }
@@ -224,7 +224,6 @@ struct UrlText<'url, Url>(&'url Url);
 
 impl<Url: ResourceUrl> Display for UrlText<'_, Url> {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        UrlPathWithoutATextSegmentThatIsEmptyOrDots::of::<Url>()
-            .write(&self.0.parameters(), formatter)
+        UrlPathThatReadsWhatItPrints::of::<Url>().write(&self.0.parameters(), formatter)
     }
 }

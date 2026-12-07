@@ -14,8 +14,8 @@ use axum::{
     response::Response,
 };
 use htmx_rust::{
-    Answer, Get, Html, Resource, ResourceUrl, ResourceUrlAsText, UrlPath, UrlPathParameter,
-    UrlRoutes, View,
+    Answer, Get, Html, Resource, ResourceUrl, ResourceUrlAsText, UrlParameter, UrlPath, UrlRoutes,
+    View,
 };
 use proptest::prelude::*;
 use tower::ServiceExt;
@@ -170,12 +170,12 @@ impl Display for TextThatFailsToPrint {
     }
 }
 
-impl UrlPathParameter for UrnThatFailsToPrint {
-    fn from_url_path_segment(segment: &str) -> Option<Self> {
+impl UrlParameter for UrnThatFailsToPrint {
+    fn from_url_text(segment: &str) -> Option<Self> {
         segment.parse().ok().map(Self)
     }
 
-    fn url_path_segment(&self) -> impl Display {
+    fn url_text(&self) -> impl Display {
         TextThatFailsToPrint
     }
 }
