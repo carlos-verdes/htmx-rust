@@ -3,6 +3,8 @@
 mod answer;
 mod get;
 mod html;
+mod related_url;
+pub mod relation;
 mod resource;
 mod url;
 mod url_path;
@@ -12,6 +14,7 @@ mod view;
 pub use answer::Answer;
 pub use get::Get;
 pub use html::Html;
+pub use related_url::RelatedUrl;
 pub use resource::Resource;
 pub use url::{ResourceUrl, ResourceUrlAsText};
 pub use url_path::{UrlPath, UrlPathParameter, UrlPathParameters};
