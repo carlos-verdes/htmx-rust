@@ -1,7 +1,7 @@
 use axum::http::request::Parts;
 use htmx_rust::{
-    Answer, Get, Html, RelatedUrl, Resource, ResourceUrl, ResourceUrlAsText, UrlPattern, View,
-    relation::{Next, Previous},
+    Answer, Get, Html, Related, Relation, Resource, ResourceUrl, ResourceUrlAsText, UntypedUrl,
+    UrlPattern, View,
 };
 use maud::html;
 
@@ -10,6 +10,8 @@ use crate::{
     specialty::Specialty,
 };
 
+pub const DOCTORS: Relation = Relation::named("doctors");
+
 #[derive(Clone, Copy)]
 pub struct DoctorsSearch {
     pub specialty: Option<Specialty>,
@@ -17,13 +19,6 @@ pub struct DoctorsSearch {
 }
 
 impl DoctorsSearch {
-    pub fn first_page_of(specialty: Option<Specialty>) -> Self {
-        Self {
-            specialty,
-            page: PageNumber::FIRST,
-        }
-    }
-
     fn on_page(self, page: PageNumber) -> Self {
         Self { page, ..self }
     }
@@ -35,6 +30,13 @@ pub struct DoctorsUrl {
 }
 
 impl DoctorsUrl {
+    pub fn of_first_page_of(specialty: Option<Specialty>) -> Self {
+        Self {
+            specialty,
+            page: None,
+        }
+    }
+
     pub fn of(search: DoctorsSearch) -> Self {
         Self {
             specialty: search.specialty,
@@ -46,6 +48,15 @@ impl DoctorsUrl {
         DoctorsSearch {
             specialty: self.specialty,
             page: self.page.unwrap_or(PageNumber::FIRST),
+        }
+    }
+}
+
+impl Related for Specialty {
+    fn get_related_url(&self, relation: Relation) -> Option<UntypedUrl> {
+        match relation {
+            self::DOCTORS => Some(DoctorsUrl::of_first_page_of(Some(*self)).into()),
+            _ => None,
         }
     }
 }
@@ -95,21 +106,15 @@ impl Resource for DoctorsFound {
     }
 }
 
-impl RelatedUrl<Next> for DoctorsFound {
-    type Url = DoctorsUrl;
-
-    fn related_url(&self, _: Next) -> Option<DoctorsUrl> {
-        let next_page = self.searched.page.next().filter(|_| self.more_follow)?;
-        Some(DoctorsUrl::of(self.searched.on_page(next_page)))
-    }
-}
-
-impl RelatedUrl<Previous> for DoctorsFound {
-    type Url = DoctorsUrl;
-
-    fn related_url(&self, _: Previous) -> Option<DoctorsUrl> {
-        let previous_page = self.searched.page.previous()?;
-        Some(DoctorsUrl::of(self.searched.on_page(previous_page)))
+impl Related for DoctorsFound {
+    fn get_related_url(&self, relation: Relation) -> Option<UntypedUrl> {
+        let page = self.searched.page;
+        let related_page = match relation {
+            Relation::NEXT => page.next().filter(|_| self.more_follow),
+            Relation::PREVIOUS => page.previous(),
+            _ => None,
+        }?;
+        Some(DoctorsUrl::of(self.searched.on_page(related_page)).into())
     }
 }
 
@@ -123,8 +128,8 @@ impl View for DoctorsFoundView {
             .specialty
             .map_or("All doctors", Specialty::name);
         let page = found.searched.page;
-        let previous = found.related_url(Previous);
-        let next = found.related_url(Next);
+        let previous = found.get_related_url(Relation::PREVIOUS);
+        let next = found.get_related_url(Relation::NEXT);
         document(
             &format!("{searched}, page {page}"),
             found.canonical_url().display(),
@@ -146,10 +151,10 @@ impl View for DoctorsFoundView {
                     nav {
                         ul {
                             @if let Some(previous) = previous {
-                                li { a rel="prev" href=(previous.display()) { "Previous" } }
+                                li { a rel=(Relation::PREVIOUS) href=(previous) { "Previous" } }
                             }
                             @if let Some(next) = next {
-                                li { a rel="next" href=(next.display()) { "Next" } }
+                                li { a rel=(Relation::NEXT) href=(next) { "Next" } }
                             }
                         }
                     }

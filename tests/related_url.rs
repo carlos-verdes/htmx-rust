@@ -1,7 +1,10 @@
-use htmx_rust::{
-    RelatedUrl, ResourceUrl, ResourceUrlAsText, UrlPattern,
-    relation::{Next, Up},
-};
+use std::fmt::{self, Write};
+
+use htmx_rust::{Related, Relation, ResourceUrl, ResourceUrlAsText, UntypedUrl, UrlPattern};
+use proptest::prelude::*;
+use support::UrnThatFailsToPrint;
+
+mod support;
 
 macro_rules! a_url_type_with_one_number_at {
     ($url_type:ident, $path:expr) => {
@@ -57,15 +60,20 @@ impl ResourceUrl for DoctorsUrl {
 
 struct Doctor;
 
-impl RelatedUrl<Up> for Doctor {
-    type Url = DoctorsUrl;
-
-    fn related_url(&self, _: Up) -> Option<DoctorsUrl> {
-        Some(DoctorsUrl)
+impl Related for Doctor {
+    fn get_related_url(&self, relation: Relation) -> Option<UntypedUrl> {
+        match relation {
+            Relation::UP => Some(DoctorsUrl.into()),
+            _ => None,
+        }
     }
 }
 
-struct Cancel;
+struct Specialty;
+
+impl Related for Specialty {}
+
+const CANCEL: Relation = Relation::named("cancel");
 
 struct Appointment {
     number: u64,
@@ -81,41 +89,35 @@ const APPOINTMENT_3_OF_DOCTOR_7: Appointment = Appointment {
     is_cancelled: false,
 };
 
-impl RelatedUrl<Up> for Appointment {
-    type Url = DoctorUrl;
-
-    fn related_url(&self, _: Up) -> Option<DoctorUrl> {
-        Some(DoctorUrl {
-            number: self.doctor,
-        })
+impl Related for Appointment {
+    fn get_related_url(&self, relation: Relation) -> Option<UntypedUrl> {
+        match relation {
+            Relation::UP => Some(
+                DoctorUrl {
+                    number: self.doctor,
+                }
+                .into(),
+            ),
+            Relation::NEXT => self
+                .next_of_its_doctor
+                .map(|number| AppointmentUrl { number }.into()),
+            crate::CANCEL => (!self.is_cancelled).then(|| {
+                AppointmentCancellationUrl {
+                    number: self.number,
+                }
+                .into()
+            }),
+            _ => None,
+        }
     }
 }
 
-impl RelatedUrl<Next> for Appointment {
-    type Url = AppointmentUrl;
-
-    fn related_url(&self, _: Next) -> Option<AppointmentUrl> {
-        self.next_of_its_doctor
-            .map(|number| AppointmentUrl { number })
-    }
+fn printed(url: Option<UntypedUrl>) -> Option<String> {
+    url.map(|url| url.to_string())
 }
 
-impl RelatedUrl<Cancel> for Appointment {
-    type Url = AppointmentCancellationUrl;
-
-    fn related_url(&self, _: Cancel) -> Option<AppointmentCancellationUrl> {
-        (!self.is_cancelled).then_some(AppointmentCancellationUrl {
-            number: self.number,
-        })
-    }
-}
-
-fn printed(url: Option<impl ResourceUrl>) -> Option<String> {
-    url.map(|url| url.display().to_string())
-}
-
-fn printed_up_url_of(resource: &impl RelatedUrl<Up>) -> Option<String> {
-    printed(resource.related_url(Up))
+fn printed_up_url_of(resource: &dyn Related) -> Option<String> {
+    printed(resource.get_related_url(Relation::UP))
 }
 
 #[test]
@@ -130,30 +132,29 @@ fn a_resource_gives_the_url_of_a_relation_only_when_its_state_allows_one() {
     };
 
     assert_eq!(
-        printed(appointment_followed_by_another.related_url(Next)).as_deref(),
+        printed(appointment_followed_by_another.get_related_url(Relation::NEXT)).as_deref(),
         Some("/appointments/4")
     );
     assert_eq!(
-        printed(last_appointment_of_its_doctor.related_url(Next)),
+        last_appointment_of_its_doctor.get_related_url(Relation::NEXT),
         None
     );
 }
 
 #[test]
-fn one_resource_gives_two_relations_whose_urls_are_of_different_types() {
+fn one_resource_gives_two_relations_whose_urls_are_of_different_url_types() {
     let appointment_followed_by_another = Appointment {
         next_of_its_doctor: Some(4),
         ..APPOINTMENT_3_OF_DOCTOR_7
     };
 
-    let doctor_url: Option<DoctorUrl> = appointment_followed_by_another.related_url(Up);
-    let next_appointment_url: Option<AppointmentUrl> =
-        appointment_followed_by_another.related_url(Next);
-
-    assert_eq!(printed(doctor_url).as_deref(), Some("/doctors/7"));
     assert_eq!(
-        printed(next_appointment_url).as_deref(),
-        Some("/appointments/4")
+        appointment_followed_by_another.get_related_url(Relation::UP),
+        Some(DoctorUrl { number: 7 }.into())
+    );
+    assert_eq!(
+        appointment_followed_by_another.get_related_url(Relation::NEXT),
+        Some(AppointmentUrl { number: 4 }.into())
     );
 }
 
@@ -169,28 +170,116 @@ fn a_relation_of_the_app_is_given_like_one_of_the_library() {
     };
 
     assert_eq!(
-        printed(appointment_not_cancelled.related_url(Cancel)).as_deref(),
+        printed(appointment_not_cancelled.get_related_url(CANCEL)).as_deref(),
         Some("/appointments/3/cancellation")
     );
-    assert_eq!(printed(cancelled_appointment.related_url(Cancel)), None);
+    assert_eq!(cancelled_appointment.get_related_url(CANCEL), None);
 }
 
 #[test]
-fn code_written_once_reads_a_relation_of_every_resource_that_has_it() {
+fn a_resource_gives_no_url_by_a_relation_it_does_not_have() {
+    assert_eq!(Doctor.get_related_url(Relation::NEXT), None);
+    assert_eq!(Doctor.get_related_url(CANCEL), None);
+}
+
+#[test]
+fn a_resource_that_writes_no_related_url_gives_none_by_any_relation() {
+    for relation in [Relation::UP, Relation::NEXT, CANCEL] {
+        assert_eq!(Specialty.get_related_url(relation), None);
+    }
+}
+
+#[test]
+fn code_written_once_reads_a_relation_of_every_resource() {
     assert_eq!(
         printed_up_url_of(&APPOINTMENT_3_OF_DOCTOR_7).as_deref(),
         Some("/doctors/7")
     );
     assert_eq!(printed_up_url_of(&Doctor).as_deref(), Some("/doctors"));
+    assert_eq!(printed_up_url_of(&Specialty), None);
 }
 
 #[test]
-fn one_relation_of_the_library_is_asked_of_one_resource_after_another() {
-    let up = Up;
+fn a_relation_prints_its_name_as_a_view_writes_it_in_rel() {
+    let printed_relations = [
+        Relation::NEXT,
+        Relation::PREVIOUS,
+        Relation::FIRST,
+        Relation::LAST,
+        Relation::UP,
+        CANCEL,
+    ]
+    .map(|relation| relation.to_string());
 
     assert_eq!(
-        printed(APPOINTMENT_3_OF_DOCTOR_7.related_url(up)).as_deref(),
-        Some("/doctors/7")
+        printed_relations,
+        ["next", "prev", "first", "last", "up", "cancel"]
     );
-    assert_eq!(printed(Doctor.related_url(up)).as_deref(), Some("/doctors"));
+}
+
+#[test]
+fn a_relation_is_its_name_whoever_declares_it() {
+    assert_eq!(Relation::named("up"), Relation::UP);
+    assert_ne!(Relation::named("cancel"), Relation::UP);
+}
+
+struct DoctorUrlThatFailsToPrint(UrnThatFailsToPrint);
+
+impl ResourceUrl for DoctorUrlThatFailsToPrint {
+    type Parameters = (UrnThatFailsToPrint,);
+
+    const URL_PATTERN: UrlPattern<Self::Parameters> = UrlPattern::ROOT
+        .segment("doctors")
+        .parameter::<UrnThatFailsToPrint>();
+
+    fn from_parameters((doctor,): Self::Parameters) -> Self {
+        Self(doctor)
+    }
+
+    fn parameters(&self) -> (&UrnThatFailsToPrint,) {
+        (&self.0,)
+    }
+}
+
+#[test]
+fn a_url_made_from_one_that_fails_to_print_is_made_without_a_panic_and_fails_to_print() {
+    let url = UntypedUrl::from(DoctorUrlThatFailsToPrint(UrnThatFailsToPrint(7)));
+
+    assert_eq!(write!(String::new(), "{url}"), Err(fmt::Error));
+}
+
+struct AppointmentsOfADoctorUrl {
+    doctor: String,
+    reason: Option<String>,
+}
+
+impl ResourceUrl for AppointmentsOfADoctorUrl {
+    type Parameters = (String, Option<String>);
+
+    const URL_PATTERN: UrlPattern<Self::Parameters> = UrlPattern::ROOT
+        .segment("doctors")
+        .parameter::<String>()
+        .segment("appointments")
+        .query_parameter::<Option<String>>("reason");
+
+    fn from_parameters((doctor, reason): Self::Parameters) -> Self {
+        Self { doctor, reason }
+    }
+
+    fn parameters(&self) -> (&String, &Option<String>) {
+        (&self.doctor, &self.reason)
+    }
+}
+
+proptest! {
+    #[test]
+    fn a_url_prints_what_the_url_of_the_url_type_it_was_made_from_prints(
+        doctor: String,
+        reason: Option<String>,
+    ) {
+        let url = AppointmentsOfADoctorUrl { doctor, reason };
+        let printed_by_its_url_type = url.display().to_string();
+
+        prop_assert_eq!(UntypedUrl::from(url).to_string(), printed_by_its_url_type);
+    }
 }

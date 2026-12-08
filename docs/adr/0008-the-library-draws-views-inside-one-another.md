@@ -2,7 +2,7 @@
 
 A view draws only what goes inside the outlet it is drawn in and knows nothing of what is around it, so one view can be shown in more than one container. Putting views together is the library's work: the view of what a use case returned is drawn in the outlet of the view shown at its `up` link, and so on, to any depth, until there is no `up`: that view is the whole document.
 
-The `up` link is given, like every link, by what the use case returned ([ADR 2](0002-a-url-is-a-type-that-locates-a-resource.md)), an error included. `DoctorAppointmentNotFound { doctor_url, appointment_urn }` gives `doctor_url` as its `up` link just as `DoctorAppointment { doctor_url, appointment_urn }` does, so the views around a failure are known ([ADR 4](0004-a-failure-is-drawn-in-the-place-of-the-view.md)).
+The `up` link is given by what the use case returned ([ADR 2](0002-a-url-is-a-type-that-locates-a-resource.md)), an error included. `DoctorAppointmentNotFound { doctor_url, appointment_urn }` gives `doctor_url` as its `up` link just as `DoctorAppointment { doctor_url, appointment_urn }` does, so the views around a failure are known ([ADR 4](0004-a-failure-is-drawn-in-the-place-of-the-view.md)).
 
 ## Considered Options
 
