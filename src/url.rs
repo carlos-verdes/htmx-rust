@@ -314,12 +314,12 @@ pub(crate) fn path_text<UrlType: ResourceUrl>(url: &UrlType) -> impl Display {
     })
 }
 
-/// A URL of any URL type: what one function gives for relations whose URLs are of different URL
-/// types ([`Related`](crate::Related)). It prints what the URL it was made from prints, in a
-/// link for example.
+/// A URL that no longer says its URL type: what one function gives for relations whose URLs
+/// are of different URL types ([`Related`](crate::Related)). It prints what the URL it was made
+/// from prints, in a link for example.
 ///
 /// ```
-/// use htmx_rust::{ResourceUrl, Url, UrlPattern};
+/// use htmx_rust::{ResourceUrl, UntypedUrl, UrlPattern};
 ///
 /// pub struct DoctorUrl { doctor: u64 }
 ///
@@ -337,7 +337,7 @@ pub(crate) fn path_text<UrlType: ResourceUrl>(url: &UrlType) -> impl Display {
 ///     }
 /// }
 ///
-/// let url: Url = DoctorUrl { doctor: 7 }.into();
+/// let url: UntypedUrl = DoctorUrl { doctor: 7 }.into();
 /// assert_eq!(url.to_string(), "/doctors/7");
 /// ```
 ///
@@ -347,15 +347,15 @@ pub(crate) fn path_text<UrlType: ResourceUrl>(url: &UrlType) -> impl Display {
 /// compile:
 ///
 /// ```compile_fail,E0277
-/// # use htmx_rust::Url;
-/// let url: Url = "/doctors/7".into();
+/// # use htmx_rust::UntypedUrl;
+/// let url: UntypedUrl = "/doctors/7".into();
 /// ```
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Url {
+pub struct UntypedUrl {
     printed: Result<String, fmt::Error>,
 }
 
-impl<UrlType: ResourceUrl> From<UrlType> for Url {
+impl<UrlType: ResourceUrl> From<UrlType> for UntypedUrl {
     fn from(url: UrlType) -> Self {
         let mut printed = String::new();
         Self {
@@ -364,7 +364,7 @@ impl<UrlType: ResourceUrl> From<UrlType> for Url {
     }
 }
 
-impl Display for Url {
+impl Display for UntypedUrl {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(self.printed.as_ref().map_err(|fmt::Error| fmt::Error)?)
     }

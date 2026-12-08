@@ -1,6 +1,6 @@
 use axum::http::request::Parts;
 use htmx_rust::{
-    Answer, Get, Html, Related, Relation, Resource, ResourceUrl, ResourceUrlAsText, Url,
+    Answer, Get, Html, Related, Relation, Resource, ResourceUrl, ResourceUrlAsText, UntypedUrl,
     UrlPattern, View,
 };
 use maud::html;
@@ -54,7 +54,7 @@ impl Resource for Home {
 }
 
 impl Related for Home {
-    fn get_related_url(&self, relation: Relation) -> Option<Url> {
+    fn get_related_url(&self, relation: Relation) -> Option<UntypedUrl> {
         match relation {
             doctors::DOCTORS => Some(DoctorsUrl::of_first_page_of(None).into()),
             _ => None,

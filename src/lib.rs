@@ -21,7 +21,7 @@ pub use html::Html;
 pub use related::Related;
 pub use relation::Relation;
 pub use resource::Resource;
-pub use url::{ResourceUrl, ResourceUrlAsText, Url};
+pub use url::{ResourceUrl, ResourceUrlAsText, UntypedUrl};
 pub use url_parameter::{UrlParameter, UrlParameterOrOptionOfOne, UrlParameters};
 pub use url_pattern::UrlPattern;
 pub use url_routes::{UrlRoutes, UrlRoutesAtOnePlace};

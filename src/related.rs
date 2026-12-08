@@ -1,4 +1,4 @@
-use crate::{Relation, Url};
+use crate::{Relation, UntypedUrl};
 
 /// What a use case returned, a resource or an error, or any part of it gives its related URLs:
 /// the next page of what a search found, the doctor of an appointment, the doctors of each
@@ -6,7 +6,7 @@ use crate::{Relation, Url};
 /// the state allows it.
 ///
 /// ```
-/// use htmx_rust::{Related, Relation, ResourceUrl, Url, UrlPattern};
+/// use htmx_rust::{Related, Relation, ResourceUrl, UntypedUrl, UrlPattern};
 ///
 /// pub struct DoctorUrl { doctor: u64 }
 ///
@@ -43,7 +43,7 @@ use crate::{Relation, Url};
 /// pub struct Appointment { doctor: u64, next_of_its_doctor: Option<u64> }
 ///
 /// impl Related for Appointment {
-///     fn get_related_url(&self, relation: Relation) -> Option<Url> {
+///     fn get_related_url(&self, relation: Relation) -> Option<UntypedUrl> {
 ///         match relation {
 ///             Relation::UP => Some(DoctorUrl { doctor: self.doctor }.into()),
 ///             Relation::NEXT => self
@@ -75,7 +75,7 @@ use crate::{Relation, Url};
 pub trait Related {
     /// The URL that is `relation` to what gives it, when it has that relation and its state
     /// allows one.
-    fn get_related_url(&self, relation: Relation) -> Option<Url> {
+    fn get_related_url(&self, relation: Relation) -> Option<UntypedUrl> {
         let _ = relation;
         None
     }

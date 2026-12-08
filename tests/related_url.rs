@@ -1,6 +1,6 @@
 use std::fmt::{self, Write};
 
-use htmx_rust::{Related, Relation, ResourceUrl, ResourceUrlAsText, Url, UrlPattern};
+use htmx_rust::{Related, Relation, ResourceUrl, ResourceUrlAsText, UntypedUrl, UrlPattern};
 use proptest::prelude::*;
 use support::UrnThatFailsToPrint;
 
@@ -61,7 +61,7 @@ impl ResourceUrl for DoctorsUrl {
 struct Doctor;
 
 impl Related for Doctor {
-    fn get_related_url(&self, relation: Relation) -> Option<Url> {
+    fn get_related_url(&self, relation: Relation) -> Option<UntypedUrl> {
         match relation {
             Relation::UP => Some(DoctorsUrl.into()),
             _ => None,
@@ -90,7 +90,7 @@ const APPOINTMENT_3_OF_DOCTOR_7: Appointment = Appointment {
 };
 
 impl Related for Appointment {
-    fn get_related_url(&self, relation: Relation) -> Option<Url> {
+    fn get_related_url(&self, relation: Relation) -> Option<UntypedUrl> {
         match relation {
             Relation::UP => Some(
                 DoctorUrl {
@@ -112,7 +112,7 @@ impl Related for Appointment {
     }
 }
 
-fn printed(url: Option<Url>) -> Option<String> {
+fn printed(url: Option<UntypedUrl>) -> Option<String> {
     url.map(|url| url.to_string())
 }
 
@@ -243,7 +243,7 @@ impl ResourceUrl for DoctorUrlThatFailsToPrint {
 
 #[test]
 fn a_url_made_from_one_that_fails_to_print_is_made_without_a_panic_and_fails_to_print() {
-    let url = Url::from(DoctorUrlThatFailsToPrint(UrnThatFailsToPrint(7)));
+    let url = UntypedUrl::from(DoctorUrlThatFailsToPrint(UrnThatFailsToPrint(7)));
 
     assert_eq!(write!(String::new(), "{url}"), Err(fmt::Error));
 }
@@ -280,6 +280,6 @@ proptest! {
         let url = AppointmentsOfADoctorUrl { doctor, reason };
         let printed_by_its_url_type = url.display().to_string();
 
-        prop_assert_eq!(Url::from(url).to_string(), printed_by_its_url_type);
+        prop_assert_eq!(UntypedUrl::from(url).to_string(), printed_by_its_url_type);
     }
 }
