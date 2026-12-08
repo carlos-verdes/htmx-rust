@@ -1,6 +1,8 @@
 use axum::http::request::Parts;
 
-use crate::{DrawnInside, Get, Html, NoUrl, RelatedUrl, ViewWithOutlet, relation::Up};
+use crate::{DrawnInside, Get, Html, RelatedUrl, relation::Up};
+
+use sealed::DrawnAroundWhatIsInside;
 
 /// The URL type of the `up` link of what GET at a URL of `U` returns.
 type UpUrlOf<U> = <<U as Get>::Resource as RelatedUrl<Up>>::Url;
@@ -11,7 +13,8 @@ type UpUrlOf<U> = <<U as Get>::Resource as RelatedUrl<Up>>::Url;
 ///
 /// The library calls the controller of the URL an `up` link gives itself, with the request
 /// that was sent: a layer the app put on the route of that URL alone does not run. What guards
-/// a URL is its controller's to check, or a layer over every route whose way up leads to it.
+/// a URL is its controller's to check, or a layer over its own route and every route whose way
+/// up leads to it.
 ///
 /// An `up` link to a URL answered with a view that has no outlet does not compile:
 ///
@@ -223,25 +226,61 @@ type UpUrlOf<U> = <<U as Get>::Resource as RelatedUrl<Up>>::Url;
     message = "an `up` link cannot give a `{Self}`",
     note = "GET at the URL an `up` link gives is answered with a view that has an outlet (`ViewWithOutlet`), by use cases called on the same state"
 )]
-pub trait UpUrl<State>: sealed::UpUrl<State> + Sized + Send {
-    /// What the view shown at this URL draws around `drawn_inside`, inside the views its own
-    /// `up` links lead to.
-    fn draw_views_around(
-        self,
-        drawn_inside: DrawnInside,
-        request: &Parts,
-        state: &State,
-    ) -> impl Future<Output = Html> + Send;
-}
+pub trait UpUrl<State>: DrawnAroundWhatIsInside<State> {}
+
+#[diagnostic::do_not_recommend]
+impl<State, Url: DrawnAroundWhatIsInside<State>> UpUrl<State> for Url {}
 
 mod sealed {
-    use crate::{Get, NoUrl, ViewWithOutlet};
+    use axum::http::request::Parts;
 
-    pub trait UpUrl<State> {}
+    use super::{content_inside_the_views_on_the_way_up, view_and_up_url_at};
+    use crate::{DrawnInside, Get, Html, NoUrl, ViewWithOutlet};
 
-    impl<U: Get<View: ViewWithOutlet>> UpUrl<U::State> for U {}
+    pub trait DrawnAroundWhatIsInside<State>: Sized + Send {
+        /// What the view shown at this URL draws around `drawn_inside`, inside the views its
+        /// own `up` links lead to.
+        fn draw_views_around(
+            self,
+            drawn_inside: DrawnInside,
+            request: &Parts,
+            state: &State,
+        ) -> impl Future<Output = Html> + Send;
+    }
 
-    impl<State> UpUrl<State> for NoUrl {}
+    impl<U> DrawnAroundWhatIsInside<U::State> for U
+    where
+        U: Get + Send,
+        U::State: Sync,
+        U::View: ViewWithOutlet,
+    {
+        async fn draw_views_around(
+            self,
+            drawn_inside: DrawnInside,
+            request: &Parts,
+            state: &U::State,
+        ) -> Html {
+            let (content, up_url) = {
+                let (view, up_url) = view_and_up_url_at(self, request, state).await;
+                (view.draw_around(&drawn_inside), up_url)
+            };
+            let up_url_and_head_of_innermost_view =
+                up_url.map(|up_url| (up_url, drawn_inside.head_of_innermost_view));
+            content_inside_the_views_on_the_way_up(
+                content,
+                up_url_and_head_of_innermost_view,
+                request,
+                state,
+            )
+            .await
+        }
+    }
+
+    impl<State: Sync> DrawnAroundWhatIsInside<State> for NoUrl {
+        async fn draw_views_around(self, _: DrawnInside, _: &Parts, _: &State) -> Html {
+            match self {}
+        }
+    }
 }
 
 /// The view the presenter of `U` gives for what its controller's use case returns at `url`,
@@ -259,40 +298,26 @@ pub(crate) fn view_and_up_url_at<U: Get>(
     }
 }
 
-#[diagnostic::do_not_recommend]
-impl<U> UpUrl<U::State> for U
+/// `content`, as it is when no `up` link was given with it, and otherwise inside the view shown
+/// at that `up` link and the views its own `up` links lead to.
+pub(crate) async fn content_inside_the_views_on_the_way_up<Url, State>(
+    content: Html,
+    up_url_and_head_of_innermost_view: Option<(Url, Html)>,
+    request: &Parts,
+    state: &State,
+) -> Html
 where
-    U: Get + Send,
-    U::State: Sync,
-    U::View: ViewWithOutlet,
+    Url: UpUrl<State>,
+    State: Sync,
 {
-    async fn draw_views_around(
-        self,
-        drawn_inside: DrawnInside,
-        request: &Parts,
-        state: &U::State,
-    ) -> Html {
-        let (up_url, content) = {
-            let (view, up_url) = view_and_up_url_at(self, request, state).await;
-            (up_url, view.draw_around(&drawn_inside))
-        };
-        match up_url {
-            None => content,
-            Some(up_url) => {
-                let drawn_inside_the_view_at_up = DrawnInside {
-                    head_of_innermost_view: drawn_inside.head_of_innermost_view,
-                    content,
-                };
-                up_url
-                    .draw_views_around(drawn_inside_the_view_at_up, request, state)
-                    .await
-            }
+    match up_url_and_head_of_innermost_view {
+        None => content,
+        Some((up_url, head_of_innermost_view)) => {
+            let drawn_inside = DrawnInside {
+                head_of_innermost_view,
+                content,
+            };
+            up_url.draw_views_around(drawn_inside, request, state).await
         }
-    }
-}
-
-impl<State: Sync> UpUrl<State> for NoUrl {
-    async fn draw_views_around(self, _: DrawnInside, _: &Parts, _: &State) -> Html {
-        match self {}
     }
 }

@@ -90,17 +90,16 @@ pub struct HomeView(Home);
 impl HomeView {
     fn draw_links_to_each_search(&self) -> Markup {
         let home = &self.0;
-        let all_doctors = DoctorsSearch::first_page_of(None);
+        let urls_of_each_search = home.related_url(AllDoctors).into_iter().chain(
+            home.specialties
+                .iter()
+                .filter_map(|specialty| home.related_url(DoctorsOf(*specialty))),
+        );
         html! {
             nav aria-label="Doctors" {
                 ul {
-                    @if let Some(url_of_all_doctors) = home.related_url(AllDoctors) {
-                        li { a href=(url_of_all_doctors.display()) { (all_doctors.name()) } }
-                    }
-                    @for specialty in home.specialties {
-                        @if let Some(url_of_its_doctors) = home.related_url(DoctorsOf(*specialty)) {
-                            li { a href=(url_of_its_doctors.display()) { (specialty.name()) } }
-                        }
+                    @for url_of_a_search in urls_of_each_search {
+                        li { a href=(url_of_a_search.display()) { (url_of_a_search.search().name()) } }
                     }
                 }
             }

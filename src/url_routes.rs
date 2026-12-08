@@ -15,8 +15,10 @@ use axum::{
 };
 
 use crate::{
-    DrawnInside, Get, ResourceUrlAsText, UpUrl, UrlParameters, View, up_url::view_and_up_url_at,
-    url::path_text, url_pattern::UrlPatternTheCompilerAccepts,
+    Get, ResourceUrlAsText, UrlParameters, View,
+    up_url::{content_inside_the_views_on_the_way_up, view_and_up_url_at},
+    url::path_text,
+    url_pattern::UrlPatternTheCompilerAccepts,
 };
 
 /// The routes of the URL types an app answers, from which the library builds the app's router.
@@ -147,22 +149,17 @@ where
         ControlFlow::Continue(url) => url,
         ControlFlow::Break(answer_before_the_controller) => return answer_before_the_controller,
     };
-    let (up_url_and_head, content) = {
+    let (content, up_url_and_head_of_innermost_view) = {
         let (view, up_url) = view_and_up_url_at(url, &request, &state).await;
-        (up_url.map(|up_url| (up_url, view.draw_head())), view.draw())
+        (view.draw(), up_url.map(|up_url| (up_url, view.draw_head())))
     };
-    let document = match up_url_and_head {
-        None => content,
-        Some((up_url, head_of_innermost_view)) => {
-            let drawn_inside = DrawnInside {
-                head_of_innermost_view,
-                content,
-            };
-            up_url
-                .draw_views_around(drawn_inside, &request, &state)
-                .await
-        }
-    };
+    let document = content_inside_the_views_on_the_way_up(
+        content,
+        up_url_and_head_of_innermost_view,
+        &request,
+        &state,
+    )
+    .await;
     response::Html(String::from(document)).into_response()
 }
 

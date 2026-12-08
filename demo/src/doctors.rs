@@ -46,7 +46,7 @@ impl DoctorsUrl {
         }
     }
 
-    fn search(&self) -> DoctorsSearch {
+    pub fn search(&self) -> DoctorsSearch {
         DoctorsSearch {
             specialty: self.specialty,
             page: self.page.unwrap_or(PageNumber::FIRST),

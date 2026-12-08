@@ -60,10 +60,7 @@ use crate::ResourceUrl;
 ///
 /// let next = Doctor.related_url(Next);
 /// ```
-#[diagnostic::on_unimplemented(
-    message = "`{Self}` gives no URL by the relation `{Relation}`",
-    note = "what a GET returns says whether it gives an `up` link: it implements `RelatedUrl<Up>`, with `type Url = NoUrl;` when it never gives one"
-)]
+#[diagnostic::on_unimplemented(message = "`{Self}` gives no URL by the relation `{Relation}`")]
 pub trait RelatedUrl<Relation> {
     type Url: ResourceUrl;
 

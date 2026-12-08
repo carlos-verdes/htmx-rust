@@ -372,7 +372,7 @@ async fn only_a_page_with_no_doctor_says_so() {
 }
 
 #[tokio::test]
-async fn a_search_that_finds_no_doctor_answers_200_with_no_link() {
+async fn a_search_that_finds_no_doctor_answers_200_with_no_link_in_the_outlet_of_the_home() {
     let clinic = clinic_with_cardiologists(1);
 
     assert_eq!(
@@ -473,7 +473,7 @@ proptest! {
     }
 
     #[test]
-    fn every_page_of_every_search_is_drawn_in_the_outlet_of_the_home_with_what_the_home_draws_around_it(
+    fn the_home_draws_around_every_page_of_every_search_what_it_draws_around_its_own_content(
         specialties in vec(a_specialty(), 0..2 * DOCTORS_ON_A_PAGE),
         searched in option::of(a_specialty()),
         page in 1..4_u64,

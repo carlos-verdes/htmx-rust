@@ -25,13 +25,20 @@ struct Clinic {
 #[derive(Debug, Clone, PartialEq)]
 struct UseCaseAsked {
     asked_for: String,
-    who_asks: String,
+    who_asks: Option<String>,
+}
+
+fn asked_for(asked_for: &str) -> UseCaseAsked {
+    UseCaseAsked {
+        asked_for: asked_for.to_owned(),
+        who_asks: None,
+    }
 }
 
 fn asked_by_a_patient_for(asked_for: &str) -> UseCaseAsked {
     UseCaseAsked {
-        asked_for: asked_for.to_owned(),
-        who_asks: A_PATIENT.to_owned(),
+        who_asks: Some(A_PATIENT.to_owned()),
+        ..self::asked_for(asked_for)
     }
 }
 
@@ -55,8 +62,7 @@ impl Clinic {
         let who_asks = request
             .headers
             .get(WHO_ASKS)
-            .map(|who_asks| who_asks.to_str().unwrap().to_owned())
-            .unwrap_or_default();
+            .map(|who_asks| who_asks.to_str().unwrap().to_owned());
         self.use_cases_asked.lock().unwrap().push(UseCaseAsked {
             asked_for,
             who_asks,
@@ -319,11 +325,11 @@ fn appointment_of_doctor(appointment: u64, doctor: u64) -> Appointment {
     }
 }
 
-async fn html_answered_to_get_by(who_asks: &str, app: &Router, path: &str) -> String {
-    let request = Request::get(path)
-        .header(WHO_ASKS, who_asks)
-        .body(Body::empty())
-        .unwrap();
+async fn html_answered_to_get(app: &Router, path: &str) -> String {
+    html_answered_to(app, Request::get(path).body(Body::empty()).unwrap()).await
+}
+
+async fn html_answered_to(app: &Router, request: Request<Body>) -> String {
     let response = app.clone().oneshot(request).await.unwrap();
     assert_eq!(response.status(), StatusCode::OK);
     assert_eq!(
@@ -338,7 +344,7 @@ async fn html_answered_to_get_by(who_asks: &str, app: &Router, path: &str) -> St
 async fn a_view_is_drawn_in_the_outlet_of_the_view_at_its_up_and_that_one_at_its_own_up() {
     let app = app_of(&Clinic::with_appointments(&[appointment_of_doctor(3, 7)]));
 
-    let html = html_answered_to_get_by(A_PATIENT, &app, "/appointments/3").await;
+    let html = html_answered_to_get(&app, "/appointments/3").await;
 
     assert_eq!(
         html,
@@ -352,7 +358,7 @@ async fn a_view_is_drawn_in_the_outlet_of_the_view_at_its_up_and_that_one_at_its
 async fn the_view_requested_is_drawn_with_nothing_in_its_outlet_and_gives_the_head() {
     let app = app_of(&Clinic::with_appointments(&[]));
 
-    let html = html_answered_to_get_by(A_PATIENT, &app, "/doctors/7").await;
+    let html = html_answered_to_get(&app, "/doctors/7").await;
 
     assert_eq!(
         html,
@@ -366,7 +372,7 @@ async fn the_view_requested_is_drawn_with_nothing_in_its_outlet_and_gives_the_he
 async fn what_never_gives_an_up_is_answered_with_what_its_view_draws() {
     let app = app_of(&Clinic::with_appointments(&[]));
 
-    let html = html_answered_to_get_by(A_PATIENT, &app, "/").await;
+    let html = html_answered_to_get(&app, "/").await;
 
     assert_eq!(
         html,
@@ -382,13 +388,10 @@ async fn what_gives_no_up_for_its_state_is_answered_with_what_its_view_draws() {
     }]);
     let app = app_of(&clinic);
 
-    let html = html_answered_to_get_by(A_PATIENT, &app, "/appointments/4").await;
+    let html = html_answered_to_get(&app, "/appointments/4").await;
 
     assert_eq!(html, "<p>Appointment 4</p>");
-    assert_eq!(
-        clinic.use_cases_asked(),
-        [asked_by_a_patient_for("appointment 4")]
-    );
+    assert_eq!(clinic.use_cases_asked(), [asked_for("appointment 4")]);
 }
 
 #[tokio::test]
@@ -397,7 +400,7 @@ async fn a_view_on_the_way_up_whose_resource_gives_no_up_is_the_outermost_one_dr
         Clinic::with_appointments(&[appointment_of_doctor(5, 9)]).where_the_doctor_only_visits(9);
     let app = app_of(&clinic);
 
-    let html = html_answered_to_get_by(A_PATIENT, &app, "/appointments/5").await;
+    let html = html_answered_to_get(&app, "/appointments/5").await;
 
     assert_eq!(
         html,
@@ -405,10 +408,7 @@ async fn a_view_on_the_way_up_whose_resource_gives_no_up_is_the_outermost_one_dr
     );
     assert_eq!(
         clinic.use_cases_asked(),
-        [
-            asked_by_a_patient_for("appointment 5"),
-            asked_by_a_patient_for("doctor 9"),
-        ]
+        [asked_for("appointment 5"), asked_for("doctor 9"),]
     );
 }
 
@@ -417,7 +417,11 @@ async fn each_controller_on_the_way_up_receives_the_url_given_and_the_request_se
     let clinic = Clinic::with_appointments(&[appointment_of_doctor(3, 7)]);
     let app = app_of(&clinic);
 
-    html_answered_to_get_by(A_PATIENT, &app, "/appointments/3").await;
+    let request_of_a_patient = Request::get("/appointments/3")
+        .header(WHO_ASKS, A_PATIENT)
+        .body(Body::empty())
+        .unwrap();
+    html_answered_to(&app, request_of_a_patient).await;
 
     assert_eq!(
         clinic.use_cases_asked(),
@@ -431,44 +435,22 @@ async fn each_controller_on_the_way_up_receives_the_url_given_and_the_request_se
 
 proptest! {
     #[test]
-    fn views_are_drawn_around_from_the_one_requested_until_one_gives_no_up(
+    fn an_appointment_is_drawn_inside_its_doctor_inside_the_home_whatever_their_numbers(
         appointment: u64,
-        doctor: Option<u64>,
-        the_doctor_only_visits: bool,
+        doctor: u64,
     ) {
-        let mut clinic = Clinic::with_appointments(&[Appointment { appointment, doctor }]);
-        if let (Some(doctor), true) = (doctor, the_doctor_only_visits) {
-            clinic = clinic.where_the_doctor_only_visits(doctor);
-        }
-        let app = app_of(&clinic);
+        let app = app_of(&Clinic::with_appointments(&[appointment_of_doctor(appointment, doctor)]));
         let runtime = tokio::runtime::Builder::new_current_thread().build().unwrap();
 
-        let html = runtime.block_on(html_answered_to_get_by(
-            A_PATIENT,
-            &app,
-            &format!("/appointments/{appointment}"),
-        ));
+        let html = runtime.block_on(html_answered_to_get(&app, &format!("/appointments/{appointment}")));
 
-        let appointment_drawn = format!("<p>Appointment {appointment}</p>");
-        let mut use_cases_asked = vec![asked_by_a_patient_for(&format!("appointment {appointment}"))];
-        let document = match doctor {
-            None => appointment_drawn,
-            Some(doctor) => {
-                use_cases_asked.push(asked_by_a_patient_for(&format!("doctor {doctor}")));
-                let doctor_drawn =
-                    format!("<h1>Doctor {doctor}</h1><section>{appointment_drawn}</section>");
-                if the_doctor_only_visits {
-                    doctor_drawn
-                } else {
-                    use_cases_asked.push(asked_by_a_patient_for("home"));
-                    format!(
-                        "<html><head><title>Appointment {appointment}</title></head>\
-                         <body><main>{doctor_drawn}</main></body></html>"
-                    )
-                }
-            }
-        };
-        prop_assert_eq!(html, document);
-        prop_assert_eq!(clinic.use_cases_asked(), use_cases_asked);
+        prop_assert_eq!(
+            html,
+            format!(
+                "<html><head><title>Appointment {appointment}</title></head><body><main>\
+                 <h1>Doctor {doctor}</h1><section><p>Appointment {appointment}</p></section>\
+                 </main></body></html>"
+            )
+        );
     }
 }
