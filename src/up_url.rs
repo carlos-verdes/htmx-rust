@@ -9,7 +9,7 @@ type UpUrlOf<U> = <<U as Get>::Resource as RelatedUrl<Up>>::Url;
 
 /// A URL an `up` link can give: GET there is answered with a view that has an outlet, by use
 /// cases called on the same state. Only the library implements it, for every such URL type and
-/// for [`NoUrl`].
+/// for [`NoUrl`](crate::NoUrl).
 ///
 /// The library calls the controller of the URL an `up` link gives itself, with the request
 /// that was sent: a layer the app put on the route of that URL alone does not run. What guards
