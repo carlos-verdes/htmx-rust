@@ -7,7 +7,8 @@ use axum::{
     response::Response,
 };
 use htmx_rust::{
-    Answer, Get, Html, Resource, ResourceUrl, ResourceUrlAsText, UrlPattern, UrlRoutes, View,
+    Answer, Get, Html, Related, Resource, ResourceUrl, ResourceUrlAsText, UrlPattern, UrlRoutes,
+    View,
 };
 use proptest::prelude::*;
 use tower::ServiceExt;
@@ -85,6 +86,8 @@ fn appointments_of_doctor_7(patient: Option<&str>, page: Option<u64>) -> DoctorA
 struct AppointmentsFound {
     search: DoctorAppointmentsUrl,
 }
+
+impl Related for AppointmentsFound {}
 
 impl Resource for AppointmentsFound {
     type CanonicalUrl = DoctorAppointmentsUrl;
@@ -301,6 +304,8 @@ impl ResourceUrl for AppointmentsOfADayUrl {
 struct AppointmentsOfADay {
     day: String,
 }
+
+impl Related for AppointmentsOfADay {}
 
 impl Resource for AppointmentsOfADay {
     type CanonicalUrl = AppointmentsOfADayUrl;

@@ -1,10 +1,10 @@
-use crate::ResourceUrl;
+use crate::{Related, ResourceUrl};
 
-/// What a URL locates, as a use case returns it. It gives its canonical URL: the preferred one
-/// among the URLs it is found at.
+/// What a URL locates, as a use case returns it. It gives its canonical URL, the preferred one
+/// among the URLs it is found at, and its related URLs ([`Related`]).
 ///
 /// ```
-/// use htmx_rust::{Resource, ResourceUrl, ResourceUrlAsText, UrlPattern};
+/// use htmx_rust::{Related, Resource, ResourceUrl, ResourceUrlAsText, UrlPattern};
 ///
 /// pub struct AppointmentUrl { appointment: u64 }
 ///
@@ -24,6 +24,8 @@ use crate::ResourceUrl;
 ///
 /// pub struct Appointment { appointment: u64 }
 ///
+/// impl Related for Appointment {}
+///
 /// impl Resource for Appointment {
 ///     type CanonicalUrl = AppointmentUrl;
 ///
@@ -35,7 +37,7 @@ use crate::ResourceUrl;
 /// let appointment = Appointment { appointment: 3 };
 /// assert_eq!(appointment.canonical_url().display().to_string(), "/appointments/3");
 /// ```
-pub trait Resource {
+pub trait Resource: Related {
     type CanonicalUrl: ResourceUrl;
 
     fn canonical_url(&self) -> Self::CanonicalUrl;

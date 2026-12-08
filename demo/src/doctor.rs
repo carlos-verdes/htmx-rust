@@ -1,4 +1,4 @@
-use htmx_rust::{Resource, ResourceUrl, UrlPattern};
+use htmx_rust::{Related, Resource, ResourceUrl, UrlPattern};
 
 use crate::specialty::Specialty;
 
@@ -37,6 +37,8 @@ impl Doctor {
         }
     }
 }
+
+impl Related for Doctor {}
 
 impl Resource for Doctor {
     type CanonicalUrl = DoctorUrl;

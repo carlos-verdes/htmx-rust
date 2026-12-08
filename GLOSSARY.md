@@ -35,7 +35,7 @@ A URL that what a use case returned, a resource or an error, gives with a relati
 _Avoid_: Action
 
 **Relation**:
-What a related URL is to what gives it, such as `next` or `up`. It is a type.
+What a related URL is to what gives it, such as `next` or `up`. It is its name, the one a view writes in `rel`.
 _Avoid_: Rel, link type
 
 **Route**:

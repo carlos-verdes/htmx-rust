@@ -14,7 +14,7 @@ use axum::{
     response::Response,
 };
 use htmx_rust::{
-    Answer, Get, Html, Resource, ResourceUrl, ResourceUrlAsText, UrlParameter, UrlPattern,
+    Answer, Get, Html, Related, Resource, ResourceUrl, ResourceUrlAsText, UrlParameter, UrlPattern,
     UrlRoutes, View,
 };
 use proptest::prelude::*;
@@ -49,6 +49,8 @@ impl Clinic {
 struct Home {
     clinic: &'static str,
 }
+
+impl Related for Home {}
 
 impl Resource for Home {
     type CanonicalUrl = HomeUrl;
@@ -133,6 +135,8 @@ a_url_type_answered_as_the_home_at!(ThreeSpacesUrl, UrlPattern::ROOT.segment("  
 struct Doctor {
     number: u64,
 }
+
+impl Related for Doctor {}
 
 impl Resource for Doctor {
     type CanonicalUrl = DoctorUrl;

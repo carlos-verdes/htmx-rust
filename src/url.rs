@@ -286,7 +286,7 @@ pub trait ResourceUrlAsText: ResourceUrl {
     }
 }
 
-impl<Url: ResourceUrl> ResourceUrlAsText for Url {}
+impl<UrlType: ResourceUrl> ResourceUrlAsText for UrlType {}
 
 /// What is left of a path after the text written so far, which is an error when the path does
 /// not go on with that text.
@@ -299,17 +299,70 @@ impl Write for PathNotYetPrinted<'_> {
     }
 }
 
-struct UrlText<'url, Url>(&'url Url);
+struct UrlText<'url, UrlType>(&'url UrlType);
 
-impl<Url: ResourceUrl> Display for UrlText<'_, Url> {
+impl<UrlType: ResourceUrl> Display for UrlText<'_, UrlType> {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        UrlPatternTheCompilerAccepts::of::<Url>().write(&self.0.parameters(), formatter)
+        UrlPatternTheCompilerAccepts::of::<UrlType>().write(&self.0.parameters(), formatter)
     }
 }
 
 /// What `url` prints before its query.
-pub(crate) fn path_text<Url: ResourceUrl>(url: &Url) -> impl Display {
+pub(crate) fn path_text<UrlType: ResourceUrl>(url: &UrlType) -> impl Display {
     fmt::from_fn(|formatter| {
-        UrlPatternTheCompilerAccepts::of::<Url>().write_path(&url.parameters(), formatter)
+        UrlPatternTheCompilerAccepts::of::<UrlType>().write_path(&url.parameters(), formatter)
     })
+}
+
+/// A URL of any URL type: what one function gives for relations whose URLs are of different URL
+/// types ([`Related`](crate::Related)). It prints what the URL it was made from prints, in a
+/// link for example.
+///
+/// ```
+/// use htmx_rust::{ResourceUrl, Url, UrlPattern};
+///
+/// pub struct DoctorUrl { doctor: u64 }
+///
+/// impl ResourceUrl for DoctorUrl {
+///     type Parameters = (u64,);
+///
+///     const URL_PATTERN: UrlPattern<(u64,)> = UrlPattern::ROOT.segment("doctors").parameter::<u64>();
+///
+///     fn from_parameters((doctor,): (u64,)) -> Self {
+///         Self { doctor }
+///     }
+///
+///     fn parameters(&self) -> (&u64,) {
+///         (&self.doctor,)
+///     }
+/// }
+///
+/// let url: Url = DoctorUrl { doctor: 7 }.into();
+/// assert_eq!(url.to_string(), "/doctors/7");
+/// ```
+///
+/// It is made only from a URL type, so no URL is written by hand. One made from text does not
+/// compile:
+///
+/// ```compile_fail,E0277
+/// # use htmx_rust::Url;
+/// let url: Url = "/doctors/7".into();
+/// ```
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Url {
+    printed: String,
+}
+
+impl<UrlType: ResourceUrl> From<UrlType> for Url {
+    fn from(url: UrlType) -> Self {
+        Self {
+            printed: url.display().to_string(),
+        }
+    }
+}
+
+impl Display for Url {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.printed)
+    }
 }
