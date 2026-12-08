@@ -1,7 +1,7 @@
 use axum::http::request::Parts;
 use htmx_rust::{
-    Answer, DrawnInOutlet, Get, Html, NoUrl, RelatedUrl, Resource, ResourceUrl, ResourceUrlAsText,
-    UpLink, UrlPattern, View, ViewWithOutlet,
+    Answer, DrawnInside, Get, Html, NoUrl, RelatedUrl, Resource, ResourceUrl, ResourceUrlAsText,
+    UrlPattern, View, ViewWithOutlet, relation::Up,
 };
 use maud::{DOCTYPE, Markup, html};
 
@@ -53,8 +53,12 @@ impl Resource for Home {
     }
 }
 
-impl UpLink for Home {
+impl RelatedUrl<Up> for Home {
     type Url = NoUrl;
+
+    fn related_url(&self, _: Up) -> Option<NoUrl> {
+        None
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -84,37 +88,23 @@ impl RelatedUrl<DoctorsOf> for Home {
 pub struct HomeView(Home);
 
 impl HomeView {
-    fn draw_document(&self, head: &Html, drawn_in_outlet: &Markup) -> Html {
+    fn draw_links_to_each_search(&self) -> Markup {
         let home = &self.0;
+        let all_doctors = DoctorsSearch::first_page_of(None);
         html! {
-            (DOCTYPE)
-            html lang="en" {
-                head {
-                    meta charset="utf-8";
-                    meta name="viewport" content="width=device-width, initial-scale=1";
-                    (head)
-                }
-                body {
-                    header {
-                        a href=(home.canonical_url().display()) { (home.clinic) }
-                        nav {
-                            ul {
-                                @if let Some(all_doctors) = home.related_url(AllDoctors) {
-                                    li { a href=(all_doctors.display()) { "All doctors" } }
-                                }
-                                @for specialty in home.specialties {
-                                    @if let Some(its_doctors) = home.related_url(DoctorsOf(*specialty)) {
-                                        li { a href=(its_doctors.display()) { (specialty.name()) } }
-                                    }
-                                }
-                            }
+            nav aria-label="Doctors" {
+                ul {
+                    @if let Some(url_of_all_doctors) = home.related_url(AllDoctors) {
+                        li { a href=(url_of_all_doctors.display()) { (all_doctors.name()) } }
+                    }
+                    @for specialty in home.specialties {
+                        @if let Some(url_of_its_doctors) = home.related_url(DoctorsOf(*specialty)) {
+                            li { a href=(url_of_its_doctors.display()) { (specialty.name()) } }
                         }
                     }
-                    main { (drawn_in_outlet) }
                 }
             }
         }
-        .into()
     }
 }
 
@@ -125,18 +115,37 @@ impl View for HomeView {
     }
 
     fn draw(&self) -> Html {
-        self.draw_document(
-            &self.draw_head(),
-            &html! {
+        self.draw_around(&DrawnInside {
+            head_of_innermost_view: self.draw_head(),
+            content: html! {
                 h1 { (self.0.clinic) }
-                p { "Find a doctor by specialty." }
-            },
-        )
+                p { "The links above search its doctors." }
+            }
+            .into(),
+        })
     }
 }
 
 impl ViewWithOutlet for HomeView {
-    fn draw_around(&self, drawn_in_outlet: &DrawnInOutlet) -> Html {
-        self.draw_document(&drawn_in_outlet.head, &html! { (drawn_in_outlet.content) })
+    fn draw_around(&self, drawn_inside: &DrawnInside) -> Html {
+        let home = &self.0;
+        html! {
+            (DOCTYPE)
+            html lang="en" {
+                head {
+                    meta charset="utf-8";
+                    meta name="viewport" content="width=device-width, initial-scale=1";
+                    (drawn_inside.head_of_innermost_view)
+                }
+                body {
+                    header {
+                        a href=(home.canonical_url().display()) { (home.clinic) }
+                        (self.draw_links_to_each_search())
+                    }
+                    main { (drawn_inside.content) }
+                }
+            }
+        }
+        .into()
     }
 }

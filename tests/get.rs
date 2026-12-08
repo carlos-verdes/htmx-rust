@@ -14,8 +14,8 @@ use axum::{
     response::Response,
 };
 use htmx_rust::{
-    Answer, Get, Html, NoUrl, Resource, ResourceUrl, ResourceUrlAsText, UpLink, UrlParameter,
-    UrlPattern, UrlRoutes, View,
+    Answer, Get, Html, NoUrl, RelatedUrl, Resource, ResourceUrl, ResourceUrlAsText, UrlParameter,
+    UrlPattern, UrlRoutes, View, relation::Up,
 };
 use proptest::prelude::*;
 use tower::ServiceExt;
@@ -58,8 +58,12 @@ impl Resource for Home {
     }
 }
 
-impl UpLink for Home {
+impl RelatedUrl<Up> for Home {
     type Url = NoUrl;
+
+    fn related_url(&self, _: Up) -> Option<NoUrl> {
+        None
+    }
 }
 
 struct HomeView(Home);
@@ -152,8 +156,12 @@ impl Resource for Doctor {
     }
 }
 
-impl UpLink for Doctor {
+impl RelatedUrl<Up> for Doctor {
     type Url = NoUrl;
+
+    fn related_url(&self, _: Up) -> Option<NoUrl> {
+        None
+    }
 }
 
 struct DoctorView(Doctor);

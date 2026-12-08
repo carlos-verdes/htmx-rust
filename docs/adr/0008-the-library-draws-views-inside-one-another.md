@@ -6,9 +6,11 @@ The `up` link is given, like every link, by what the use case returned ([ADR 2](
 
 Like every related URL, `up` is given only when the state allows it: what gives none is answered with what its view draws, and nothing around it. Only what a use case returned knows its `up`, so the library asks from the view requested outwards: the controller and the presenter of the URL an `up` gives, with the request that was sent, then those of the `up` of what that use case returned.
 
-A view draws two pieces: its content, and its head, which is what it adds to the `<head>` of the document, such as its title and its canonical link. A view with an outlet receives the content of the view inside it and the head of the innermost view, and the view that draws `<head>` places it there.
+A view draws two pieces: its content and its head. A view with an outlet receives the content of the view inside it and the head of the innermost view, and the view that draws `<head>` places it there.
 
-The URL types on the way up are known to the compiler. An `up` link to a URL that does not answer GET, or answers it with a view that has no outlet, or by use cases called on another state, does not compile. What a use case returns says whether it gives an `up`: Rust cannot tell the library that a type gives no related URL, so a type that never gives one says so (`UpLink`, with `NoUrl`). A URL type that is on its own way up, such as a folder drawn inside the folder it is in, does not compile either.
+The URL types on the way up are known to the compiler. An `up` link to a URL that does not answer GET, or answers it with a view that has no outlet, or by use cases called on another state, does not compile. What a GET returns says whether it gives an `up`: Rust cannot tell the library that a type gives no `up`, so a type that never gives one says so, with an `up` of `NoUrl`, the URL type no URL is of. A URL type that is on its own way up, such as a folder drawn inside the folder it is in, does not compile either.
+
+The library calls the controller of the URL an `up` gives itself, so a layer the app put on the route of that URL alone does not run. What guards a URL is its controller's to check, or a layer over every route whose way up leads to it.
 
 ## Considered Options
 

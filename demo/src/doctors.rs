@@ -24,6 +24,10 @@ impl DoctorsSearch {
         }
     }
 
+    pub fn name(&self) -> &'static str {
+        self.specialty.map_or("All doctors", Specialty::name)
+    }
+
     fn on_page(self, page: PageNumber) -> Self {
         Self { page, ..self }
     }
@@ -123,24 +127,11 @@ impl RelatedUrl<Previous> for DoctorsFound {
 
 pub struct DoctorsFoundView(DoctorsFound);
 
-impl DoctorsFoundView {
-    fn name_of_what_was_searched(&self) -> &'static str {
-        self.0
-            .searched
-            .specialty
-            .map_or("All doctors", Specialty::name)
-    }
-}
-
 impl View for DoctorsFoundView {
     fn draw_head(&self) -> Html {
         let found = &self.0;
         title_and_canonical_link(
-            &format!(
-                "{}, page {}",
-                self.name_of_what_was_searched(),
-                found.searched.page
-            ),
+            &format!("{}, page {}", found.searched.name(), found.searched.page),
             found.canonical_url().display(),
         )
     }
@@ -150,7 +141,7 @@ impl View for DoctorsFoundView {
         let previous = found.related_url(Previous);
         let next = found.related_url(Next);
         html! {
-            h1 { (self.name_of_what_was_searched()) }
+            h1 { (found.searched.name()) }
             p { "Page " (found.searched.page) }
             @if found.doctors.is_empty() {
                 p { "No doctors on this page." }
@@ -164,7 +155,7 @@ impl View for DoctorsFoundView {
                 }
             }
             @if previous.is_some() || next.is_some() {
-                nav {
+                nav aria-label="Pages" {
                     ul {
                         @if let Some(previous) = previous {
                             li { a rel="prev" href=(previous.display()) { "Previous" } }

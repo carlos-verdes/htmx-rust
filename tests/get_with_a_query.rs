@@ -7,8 +7,8 @@ use axum::{
     response::Response,
 };
 use htmx_rust::{
-    Answer, Get, Html, NoUrl, Resource, ResourceUrl, ResourceUrlAsText, UpLink, UrlPattern,
-    UrlRoutes, View,
+    Answer, Get, Html, NoUrl, RelatedUrl, Resource, ResourceUrl, ResourceUrlAsText, UrlPattern,
+    UrlRoutes, View, relation::Up,
 };
 use proptest::prelude::*;
 use tower::ServiceExt;
@@ -95,8 +95,12 @@ impl Resource for AppointmentsFound {
     }
 }
 
-impl UpLink for AppointmentsFound {
+impl RelatedUrl<Up> for AppointmentsFound {
     type Url = NoUrl;
+
+    fn related_url(&self, _: Up) -> Option<NoUrl> {
+        None
+    }
 }
 
 struct AppointmentsFoundView(AppointmentsFound);
@@ -321,8 +325,12 @@ impl Resource for AppointmentsOfADay {
     }
 }
 
-impl UpLink for AppointmentsOfADay {
+impl RelatedUrl<Up> for AppointmentsOfADay {
     type Url = NoUrl;
+
+    fn related_url(&self, _: Up) -> Option<NoUrl> {
+        None
+    }
 }
 
 struct AppointmentsOfADayView(AppointmentsOfADay);
