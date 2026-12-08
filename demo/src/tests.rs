@@ -4,7 +4,7 @@ use axum::{
     body::{Body, to_bytes},
     http::{Request, StatusCode},
 };
-use htmx_rust::UrlParameter;
+use htmx_rust::{Get, Resource, ResourceUrlAsText, UrlParameter};
 use proptest::{collection::vec, option, prelude::*, sample::select};
 use tokio::runtime::Runtime;
 use tower::ServiceExt;
@@ -12,11 +12,14 @@ use tower::ServiceExt;
 use crate::{
     clinic::{Clinic, DOCTORS_ON_A_PAGE},
     doctor::Doctor,
+    doctors::{DoctorsSearch, DoctorsUrl},
+    page_number::PageNumber,
     router_of,
     specialty::Specialty::{self, Cardiology, Dermatology},
 };
 
 const NO_DOCTOR: [Specialty; 0] = [];
+const SEASIDE_CLINIC: &str = "Seaside Clinic";
 
 fn clinic_whose_doctors_numbered_from_1_are_of(specialties: &[Specialty]) -> Clinic {
     let doctors: Vec<Doctor> = (1..)
@@ -25,7 +28,7 @@ fn clinic_whose_doctors_numbered_from_1_are_of(specialties: &[Specialty]) -> Cli
             Doctor::new(doctor, format!("Doctor {doctor}").leak(), *specialty)
         })
         .collect();
-    Clinic::with_doctors("Seaside Clinic", doctors.leak())
+    Clinic::with_doctors(SEASIDE_CLINIC, doctors.leak())
 }
 
 fn clinic_with_cardiologists(count: usize) -> Clinic {
@@ -82,15 +85,24 @@ fn attribute(attributes: &str, name: &str) -> Option<String> {
     Some(value.replace("&amp;", "&"))
 }
 
-fn canonical_url_drawn_in(html: &str) -> Option<String> {
-    let (_, from_its_attributes) = html.split_once("<link rel=\"canonical\" ")?;
-    attribute(from_its_attributes.split_once('>')?.0, "href")
+async fn canonical_url_of_what_the_search_at_finds(clinic: &Clinic, url: &str) -> String {
+    let (request, ()) = Request::get(url).body(()).unwrap().into_parts();
+    let url_of_the_search =
+        DoctorsUrl::from_path_and_query(request.uri.path(), request.uri.query()).unwrap();
+    let found = url_of_the_search.get(&request, clinic).await;
+    found.canonical_url().display().to_string()
 }
 
-fn text_drawn_in(html: &str, element: &str) -> Option<String> {
+fn text_drawn_in<'html>(html: &'html str, element: &str) -> Option<&'html str> {
     let (_, from_its_text) = html.split_once(&format!("<{element}>"))?;
     let (text, _) = from_its_text.split_once(&format!("</{element}>"))?;
-    Some(text.to_owned())
+    Some(text)
+}
+
+fn drawn_without(html: &str, element: &str) -> String {
+    let (before_it, from_it) = html.split_once(&format!("<{element}>")).unwrap();
+    let (_, after_it) = from_it.split_once(&format!("</{element}>")).unwrap();
+    format!("{before_it}{after_it}")
 }
 
 async fn answer_of_get(clinic: &Clinic, url: &str) -> (StatusCode, String) {
@@ -111,8 +123,32 @@ async fn html_drawn_at(clinic: &Clinic, url: &str) -> String {
     html
 }
 
-async fn links_drawn_at(clinic: &Clinic, url: &str) -> Vec<Link> {
-    links_drawn_in(&html_drawn_at(clinic, url).await)
+fn drawn_in_the_outlet_of_the_home(html: &str) -> &str {
+    text_drawn_in(html, "main").unwrap()
+}
+
+fn drawn_around_the_outlet_of_the_home_but_for_the_title(html: &str) -> String {
+    drawn_without(&drawn_without(html, "main"), "title")
+}
+
+async fn links_drawn_in_the_outlet_of_the_home_at(clinic: &Clinic, url: &str) -> Vec<Link> {
+    links_drawn_in(drawn_in_the_outlet_of_the_home(
+        &html_drawn_at(clinic, url).await,
+    ))
+}
+
+fn links_of_the_home_to_itself_and_to_each_search() -> Vec<Link> {
+    vec![
+        link("/", SEASIDE_CLINIC),
+        link("/doctors", "All doctors"),
+        link("/doctors?specialty=cardiology", "Cardiology"),
+        link("/doctors?specialty=dermatology", "Dermatology"),
+        link("/doctors?specialty=paediatrics", "Paediatrics"),
+    ]
+}
+
+fn times_drawn(html: &str, text: &str) -> usize {
+    html.matches(text).count()
 }
 
 fn url_of_the_relation(links: &[Link], relation: &str) -> Option<String> {
@@ -130,18 +166,36 @@ fn links_to_a_doctor(links: Vec<Link>) -> Vec<Link> {
 }
 
 #[tokio::test]
-async fn the_home_links_to_the_search_of_all_doctors_and_of_each_specialty() {
+async fn the_home_links_to_itself_and_to_the_search_of_all_doctors_and_of_each_specialty() {
     let clinic = clinic_whose_doctors_numbered_from_1_are_of(&NO_DOCTOR);
 
     assert_eq!(
-        links_drawn_at(&clinic, "/").await,
-        [
-            link("/doctors", "All doctors"),
-            link("/doctors?specialty=cardiology", "Cardiology"),
-            link("/doctors?specialty=dermatology", "Dermatology"),
-            link("/doctors?specialty=paediatrics", "Paediatrics"),
-        ]
+        links_drawn_in(&html_drawn_at(&clinic, "/").await),
+        links_of_the_home_to_itself_and_to_each_search()
     );
+}
+
+#[tokio::test]
+async fn the_home_draws_its_own_content_in_its_outlet_and_its_own_title() {
+    let clinic = clinic_whose_doctors_numbered_from_1_are_of(&NO_DOCTOR);
+    let html = html_drawn_at(&clinic, "/").await;
+
+    assert_eq!(
+        drawn_in_the_outlet_of_the_home(&html),
+        format!("<h1>{SEASIDE_CLINIC}</h1><p>The links above search its doctors.</p>")
+    );
+    assert_eq!(text_drawn_in(&html, "title"), Some(SEASIDE_CLINIC));
+}
+
+#[tokio::test]
+async fn a_search_drawn_inside_the_home_is_one_document_with_the_title_of_the_search() {
+    let clinic = clinic_with_cardiologists(1);
+    let html = html_drawn_at(&clinic, "/doctors").await;
+
+    for drawn_once in ["<html", "<head>", "<title>", "<body>", "<h1>"] {
+        assert_eq!(times_drawn(&html, drawn_once), 1, "{drawn_once}");
+    }
+    assert_eq!(text_drawn_in(&html, "title"), Some("All doctors, page 1"));
 }
 
 #[tokio::test]
@@ -150,7 +204,10 @@ async fn a_search_links_to_the_canonical_url_of_each_doctor_of_its_page_and_to_t
     let mut links = links_to_doctors(1..=DOCTORS_ON_A_PAGE);
     links.push(link_with_relation("next", "/doctors?page=2", "Next"));
 
-    assert_eq!(links_drawn_at(&clinic, "/doctors").await, links);
+    assert_eq!(
+        links_drawn_in_the_outlet_of_the_home_at(&clinic, "/doctors").await,
+        links
+    );
 }
 
 #[tokio::test]
@@ -160,7 +217,10 @@ async fn a_page_between_the_first_and_the_last_links_to_the_previous_and_to_the_
     links.push(link_with_relation("prev", "/doctors", "Previous"));
     links.push(link_with_relation("next", "/doctors?page=3", "Next"));
 
-    assert_eq!(links_drawn_at(&clinic, "/doctors?page=2").await, links);
+    assert_eq!(
+        links_drawn_in_the_outlet_of_the_home_at(&clinic, "/doctors?page=2").await,
+        links
+    );
 }
 
 #[tokio::test]
@@ -168,7 +228,7 @@ async fn the_last_page_of_a_search_links_to_the_previous_page_and_to_no_next_one
     let clinic = clinic_with_cardiologists(2 * DOCTORS_ON_A_PAGE + 1);
 
     assert_eq!(
-        links_drawn_at(&clinic, "/doctors?page=3").await,
+        links_drawn_in_the_outlet_of_the_home_at(&clinic, "/doctors?page=3").await,
         [
             link_to_doctor(2 * DOCTORS_ON_A_PAGE + 1),
             link_with_relation("prev", "/doctors?page=2", "Previous"),
@@ -181,7 +241,7 @@ async fn a_last_page_that_is_full_links_to_no_next_one() {
     let clinic = clinic_with_cardiologists(DOCTORS_ON_A_PAGE);
 
     assert_eq!(
-        links_drawn_at(&clinic, "/doctors").await,
+        links_drawn_in_the_outlet_of_the_home_at(&clinic, "/doctors").await,
         links_to_doctors(1..=DOCTORS_ON_A_PAGE)
     );
 }
@@ -192,7 +252,7 @@ async fn the_search_of_a_specialty_finds_only_its_doctors() {
         clinic_whose_doctors_numbered_from_1_are_of(&[Cardiology, Dermatology, Cardiology]);
 
     assert_eq!(
-        links_drawn_at(&clinic, "/doctors?specialty=dermatology").await,
+        links_drawn_in_the_outlet_of_the_home_at(&clinic, "/doctors?specialty=dermatology").await,
         [link_to_doctor(2)]
     );
 }
@@ -203,7 +263,8 @@ async fn the_pages_of_the_search_of_a_specialty_link_to_one_another_with_that_sp
 
     assert_eq!(
         url_of_the_relation(
-            &links_drawn_at(&clinic, "/doctors?specialty=cardiology").await,
+            &links_drawn_in_the_outlet_of_the_home_at(&clinic, "/doctors?specialty=cardiology")
+                .await,
             "next"
         )
         .as_deref(),
@@ -211,7 +272,11 @@ async fn the_pages_of_the_search_of_a_specialty_link_to_one_another_with_that_sp
     );
     assert_eq!(
         url_of_the_relation(
-            &links_drawn_at(&clinic, "/doctors?specialty=cardiology&page=2").await,
+            &links_drawn_in_the_outlet_of_the_home_at(
+                &clinic,
+                "/doctors?specialty=cardiology&page=2"
+            )
+            .await,
             "prev"
         )
         .as_deref(),
@@ -224,12 +289,12 @@ async fn a_search_draws_what_was_searched() {
     let clinic = clinic_with_cardiologists(DOCTORS_ON_A_PAGE + 1);
     let html = html_drawn_at(&clinic, "/doctors?specialty=cardiology&page=2").await;
 
+    assert_eq!(text_drawn_in(&html, "title"), Some("Cardiology, page 2"));
+    assert_eq!(text_drawn_in(&html, "h1"), Some("Cardiology"));
     assert_eq!(
-        text_drawn_in(&html, "title").as_deref(),
-        Some("Cardiology, page 2")
+        text_drawn_in(drawn_in_the_outlet_of_the_home(&html), "p"),
+        Some("Page 2")
     );
-    assert_eq!(text_drawn_in(&html, "h1").as_deref(), Some("Cardiology"));
-    assert_eq!(text_drawn_in(&html, "p").as_deref(), Some("Page 2"));
 }
 
 #[tokio::test]
@@ -237,11 +302,8 @@ async fn the_search_of_no_specialty_is_drawn_as_all_doctors() {
     let clinic = clinic_with_cardiologists(1);
     let html = html_drawn_at(&clinic, "/doctors").await;
 
-    assert_eq!(
-        text_drawn_in(&html, "title").as_deref(),
-        Some("All doctors, page 1")
-    );
-    assert_eq!(text_drawn_in(&html, "h1").as_deref(), Some("All doctors"));
+    assert_eq!(text_drawn_in(&html, "title"), Some("All doctors, page 1"));
+    assert_eq!(text_drawn_in(&html, "h1"), Some("All doctors"));
 }
 
 #[tokio::test]
@@ -250,7 +312,7 @@ async fn a_doctor_is_drawn_with_the_name_of_its_specialty() {
     let html = html_drawn_at(&clinic, "/doctors").await;
 
     assert_eq!(
-        text_drawn_in(&html, "li").as_deref(),
+        text_drawn_in(drawn_in_the_outlet_of_the_home(&html), "li"),
         Some("<a href=\"/doctors/1\">Doctor 1</a>, Dermatology")
     );
 }
@@ -258,11 +320,11 @@ async fn a_doctor_is_drawn_with_the_name_of_its_specialty() {
 #[tokio::test]
 async fn the_first_page_asked_for_by_its_number_gives_the_canonical_url_that_holds_no_page() {
     let clinic = clinic_with_cardiologists(1);
-    let html = html_drawn_at(&clinic, "/doctors?specialty=cardiology&page=1").await;
 
     assert_eq!(
-        canonical_url_drawn_in(&html).as_deref(),
-        Some("/doctors?specialty=cardiology")
+        canonical_url_of_what_the_search_at_finds(&clinic, "/doctors?specialty=cardiology&page=1")
+            .await,
+        "/doctors?specialty=cardiology"
     );
 }
 
@@ -288,11 +350,11 @@ async fn only_a_page_with_no_doctor_says_so() {
 }
 
 #[tokio::test]
-async fn a_search_that_finds_no_doctor_answers_200_with_no_link() {
+async fn a_search_that_finds_no_doctor_answers_200_with_no_link_in_the_outlet_of_the_home() {
     let clinic = clinic_with_cardiologists(1);
 
     assert_eq!(
-        links_drawn_at(&clinic, "/doctors?specialty=dermatology").await,
+        links_drawn_in_the_outlet_of_the_home_at(&clinic, "/doctors?specialty=dermatology").await,
         []
     );
 }
@@ -302,7 +364,7 @@ async fn a_page_past_the_last_answers_200_with_no_doctor_and_no_next_page() {
     let clinic = clinic_with_cardiologists(1);
 
     assert_eq!(
-        links_drawn_at(&clinic, "/doctors?page=2").await,
+        links_drawn_in_the_outlet_of_the_home_at(&clinic, "/doctors?page=2").await,
         [link_with_relation("prev", "/doctors", "Previous")]
     );
 }
@@ -312,7 +374,8 @@ async fn the_largest_page_number_answers_200_with_no_doctor_and_no_next_page() {
     let clinic = clinic_with_cardiologists(1);
 
     assert_eq!(
-        links_drawn_at(&clinic, "/doctors?page=18446744073709551615").await,
+        links_drawn_in_the_outlet_of_the_home_at(&clinic, "/doctors?page=18446744073709551615")
+            .await,
         [link_with_relation(
             "prev",
             "/doctors?page=18446744073709551614",
@@ -337,6 +400,13 @@ async fn page_zero_answers_404() {
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
 
+fn url_of_the_search(specialty: Option<Specialty>, page: u64) -> String {
+    let page = PageNumber::from_url_text(&page.to_string()).unwrap();
+    DoctorsUrl::of(DoctorsSearch { specialty, page })
+        .display()
+        .to_string()
+}
+
 fn a_specialty() -> impl Strategy<Value = Specialty> {
     select(Specialty::ALL.to_vec())
 }
@@ -353,10 +423,7 @@ proptest! {
             .filter(|(_, specialty)| searched.is_none_or(|searched| **specialty == searched))
             .map(|(doctor, _)| link_to_doctor(doctor))
             .collect();
-        let first_page = match searched {
-            Some(specialty) => format!("/doctors?specialty={}", specialty.url_text()),
-            None => "/doctors".to_owned(),
-        };
+        let first_page = url_of_the_search(searched, 1);
 
         let runtime = Runtime::new().unwrap();
         runtime.block_on(async {
@@ -365,8 +432,8 @@ proptest! {
             let mut page = Some(first_page);
             while let Some(url) = page {
                 let html = html_drawn_at(&clinic, &url).await;
-                let links = links_drawn_in(&html);
-                prop_assert_eq!(canonical_url_drawn_in(&html), Some(url.clone()));
+                let links = links_drawn_in(drawn_in_the_outlet_of_the_home(&html));
+                prop_assert_eq!(canonical_url_of_what_the_search_at_finds(&clinic, &url).await, url.clone());
                 prop_assert_eq!(url_of_the_relation(&links, "prev"), page_before);
                 page = url_of_the_relation(&links, "next");
                 doctors_found.extend(links_to_a_doctor(links));
@@ -375,5 +442,28 @@ proptest! {
             prop_assert_eq!(doctors_found, doctors_searched);
             Ok(())
         })?;
+    }
+
+    #[test]
+    fn the_home_draws_around_every_page_of_every_search_what_it_draws_around_its_own_content(
+        specialties in vec(a_specialty(), 0..2 * DOCTORS_ON_A_PAGE),
+        searched in option::of(a_specialty()),
+        page in 1..4_u64,
+    ) {
+        let clinic = clinic_whose_doctors_numbered_from_1_are_of(&specialties);
+
+        let runtime = Runtime::new().unwrap();
+        let home = runtime.block_on(html_drawn_at(&clinic, "/"));
+        let search = runtime.block_on(html_drawn_at(&clinic, &url_of_the_search(searched, page)));
+
+        prop_assert!(search.starts_with("<!DOCTYPE html>"), "{}", search);
+        prop_assert_eq!(
+            links_drawn_in(&drawn_around_the_outlet_of_the_home_but_for_the_title(&search)),
+            links_of_the_home_to_itself_and_to_each_search()
+        );
+        prop_assert_eq!(
+            drawn_around_the_outlet_of_the_home_but_for_the_title(&search),
+            drawn_around_the_outlet_of_the_home_but_for_the_title(&home)
+        );
     }
 }

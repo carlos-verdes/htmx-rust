@@ -8,7 +8,7 @@ use crate::{Answer, Resource, ResourceUrl, View};
 ///
 /// ```compile_fail,E0277
 /// use axum::http::request::Parts;
-/// use htmx_rust::{Answer, Get, Html, ResourceUrl, UrlPattern, View};
+/// use htmx_rust::{Answer, Get, Html, Outlet, ResourceUrl, UrlPattern, View};
 ///
 /// pub struct DoctorsUrl;
 ///
@@ -29,7 +29,11 @@ use crate::{Answer, Resource, ResourceUrl, View};
 /// pub struct DoctorsView(Doctors);
 ///
 /// impl View for DoctorsView {
-///     fn draw(&self) -> Html {
+///     fn title(&self) -> String {
+///         "Doctors".to_owned()
+///     }
+///
+///     fn draw(&self, _outlet: &Outlet) -> Html {
 ///         Html::trusted("<h1>Doctors</h1>")
 ///     }
 /// }

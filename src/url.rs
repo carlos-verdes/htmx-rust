@@ -1,4 +1,7 @@
-use std::fmt::{self, Display, Write};
+use std::{
+    any::TypeId,
+    fmt::{self, Display, Write},
+};
 
 use crate::{UrlParameters, UrlPattern, url_pattern::UrlPatternTheCompilerAccepts};
 
@@ -352,14 +355,36 @@ pub(crate) fn path_text<UrlType: ResourceUrl>(url: &UrlType) -> impl Display {
 /// ```
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct UntypedUrl {
+    url_type: TypeId,
     printed: Result<String, fmt::Error>,
 }
 
-impl<UrlType: ResourceUrl> From<UrlType> for UntypedUrl {
+impl<UrlType: ResourceUrl + 'static> From<UrlType> for UntypedUrl {
     fn from(url: UrlType) -> Self {
         let mut printed = String::new();
         Self {
+            url_type: TypeId::of::<UrlType>(),
             printed: write!(printed, "{}", url.display()).map(|()| printed),
+        }
+    }
+}
+
+impl UntypedUrl {
+    /// The URL type this was made from.
+    pub(crate) fn url_type(&self) -> TypeId {
+        self.url_type
+    }
+
+    /// This URL as one of `UrlType`, read from what it prints. None when it was made from
+    /// another URL type, fails to print, or prints what reads as no URL of `UrlType`.
+    pub(crate) fn read_as<UrlType: ResourceUrl + 'static>(&self) -> Option<UrlType> {
+        if self.url_type != TypeId::of::<UrlType>() {
+            return None;
+        }
+        let printed = self.printed.as_ref().ok()?;
+        match printed.split_once('?') {
+            Some((path, query)) => UrlType::from_path_and_query(path, Some(query)),
+            None => UrlType::from_path(printed),
         }
     }
 }

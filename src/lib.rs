@@ -14,6 +14,7 @@ mod url_pattern;
 mod url_query;
 mod url_routes;
 mod view;
+mod way_up;
 
 pub use answer::Answer;
 pub use get::Get;
@@ -25,4 +26,5 @@ pub use url::{ResourceUrl, ResourceUrlAsText, UntypedUrl};
 pub use url_parameter::{UrlParameter, UrlParameterOrOptionOfOne, UrlParameters};
 pub use url_pattern::UrlPattern;
 pub use url_routes::{UrlRoutes, UrlRoutesAtOnePlace};
-pub use view::View;
+pub use view::{Outlet, View};
+pub use way_up::MOST_VIEWS_ONE_INSIDE_ANOTHER;

@@ -7,8 +7,8 @@ use axum::{
     response::Response,
 };
 use htmx_rust::{
-    Answer, Get, Html, Related, Resource, ResourceUrl, ResourceUrlAsText, UrlPattern, UrlRoutes,
-    View,
+    Answer, Get, Html, Outlet, Related, Resource, ResourceUrl, ResourceUrlAsText, UrlPattern,
+    UrlRoutes, View,
 };
 use proptest::prelude::*;
 use tower::ServiceExt;
@@ -100,7 +100,11 @@ impl Resource for AppointmentsFound {
 struct AppointmentsFoundView(AppointmentsFound);
 
 impl View for AppointmentsFoundView {
-    fn draw(&self) -> Html {
+    fn title(&self) -> String {
+        "Appointments".to_owned()
+    }
+
+    fn draw(&self, _outlet: &Outlet) -> Html {
         Html::trusted(format!("<p>{}</p>", self.0.canonical_url().display()))
     }
 }
@@ -320,7 +324,11 @@ impl Resource for AppointmentsOfADay {
 struct AppointmentsOfADayView(AppointmentsOfADay);
 
 impl View for AppointmentsOfADayView {
-    fn draw(&self) -> Html {
+    fn title(&self) -> String {
+        "Appointments".to_owned()
+    }
+
+    fn draw(&self, _outlet: &Outlet) -> Html {
         Html::trusted(format!("<p>{}</p>", self.0.canonical_url().display()))
     }
 }
