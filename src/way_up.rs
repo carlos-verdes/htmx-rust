@@ -22,8 +22,8 @@ pub const MOST_VIEWS_ONE_INSIDE_ANOTHER: usize = 16;
 /// Each `up` is asked of `app` as a GET of its own, with the headers of the request that was
 /// sent, so the routes and the layers of `app` answer it as they answer a client. What they
 /// answer that is no view of the library, such as the redirect of a layer that asks to sign in
-/// or the `404` of a URL with no route, is what the client receives. axum's `OriginalUri`
-/// stays the URL the client requested.
+/// or the `404` of a URL with no route, is what the client receives, and so is an answer a
+/// layer made other than `200`. axum's `OriginalUri` stays the URL the client requested.
 ///
 /// A layer added to what this returns runs once for a request, and not for an `up`.
 pub fn drawing_views_inside_one_another(app: Router) -> Router {
@@ -51,14 +51,14 @@ async fn answer_inside_the_views_on_the_way_up(mut request: Request, app: Next) 
     let extensions = request.extensions().clone();
     let mut answer = app.clone().run(request).await;
     for _view_around in 1..MOST_VIEWS_ONE_INSIDE_ANOTHER {
-        match request_of_the_up_of(answer, &headers, &extensions) {
+        match request_of_the_up_or_answer_to_the_client(answer, &headers, &extensions) {
             ControlFlow::Continue(request_of_the_up) => {
                 answer = app.clone().run(request_of_the_up).await;
             }
             ControlFlow::Break(answer_to_the_client) => return answer_to_the_client,
         }
     }
-    match request_of_the_up_of(answer, &headers, &extensions) {
+    match request_of_the_up_or_answer_to_the_client(answer, &headers, &extensions) {
         ControlFlow::Continue(_request_of_one_view_too_many) => {
             StatusCode::INTERNAL_SERVER_ERROR.into_response()
         }
@@ -68,13 +68,16 @@ async fn answer_inside_the_views_on_the_way_up(mut request: Request, app: Next) 
 
 /// The GET that asks for the view at the `up` of what `answer` drew, with what it drew for the
 /// outlet of that view. Otherwise the answer to the client: `answer` as it is when it holds
-/// nothing to draw inside an `up`, and `500` when the `up` fails to print or prints what is no
-/// URI.
-fn request_of_the_up_of(
+/// nothing to draw inside an `up` or a layer made it other than `200`, and `500` when the `up`
+/// fails to print or prints what is no URI.
+fn request_of_the_up_or_answer_to_the_client(
     mut answer: Response,
     headers_sent: &HeaderMap,
     extensions_sent: &Extensions,
 ) -> ControlFlow<Response, Request> {
+    if answer.status() != StatusCode::OK {
+        return ControlFlow::Break(answer);
+    }
     let Some(drawn) = answer
         .extensions_mut()
         .remove::<DrawnInsideTheViewAtItsUp>()

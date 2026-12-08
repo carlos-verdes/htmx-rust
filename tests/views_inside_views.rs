@@ -762,6 +762,40 @@ async fn an_up_across_two_url_routes_is_drawn_and_a_layer_over_its_route_lets_it
     );
 }
 
+async fn refuse_an_appointment_once_its_route_answered(
+    request: extract::Request,
+    route: Next,
+) -> Response {
+    let is_for_an_appointment = request.uri().path().contains("appointments");
+    let mut answer = route.run(request).await;
+    if is_for_an_appointment {
+        *answer.status_mut() = StatusCode::FORBIDDEN;
+    }
+    answer
+}
+
+#[tokio::test]
+async fn an_answer_a_layer_made_other_than_200_is_what_the_client_receives_with_no_up_asked() {
+    let clinic = Clinic::new();
+    let app = drawing_views_inside_one_another(
+        routes_of_every_url_type()
+            .router()
+            .unwrap()
+            .layer(middleware::from_fn(
+                refuse_an_appointment_once_its_route_answered,
+            ))
+            .with_state(clinic.clone()),
+    );
+
+    let answer = status_and_html_answered_to_get(&app, "/doctors/7/appointments/3").await;
+
+    assert_eq!(answer, (StatusCode::FORBIDDEN, String::new()));
+    assert_eq!(
+        clinic.use_cases_asked(),
+        [asked_for("appointment 3 of doctor 7")]
+    );
+}
+
 #[tokio::test]
 async fn an_app_that_does_not_draw_views_inside_one_another_answers_500_to_what_gives_an_up() {
     let app = routes_of_every_url_type()
