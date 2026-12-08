@@ -1,7 +1,4 @@
-use std::{
-    fmt::{self, Display},
-    sync::{Arc, Mutex},
-};
+use std::sync::{Arc, Mutex};
 
 use axum::{
     Router,
@@ -14,11 +11,14 @@ use axum::{
     response::Response,
 };
 use htmx_rust::{
-    Answer, Get, Html, Related, Resource, ResourceUrl, ResourceUrlAsText, UrlParameter, UrlPattern,
-    UrlRoutes, View,
+    Answer, Get, Html, Related, Resource, ResourceUrl, ResourceUrlAsText, UrlPattern, UrlRoutes,
+    View,
 };
 use proptest::prelude::*;
+use support::UrnThatFailsToPrint;
 use tower::ServiceExt;
+
+mod support;
 
 const NO_DOCTOR: [u64; 0] = [];
 
@@ -153,34 +153,6 @@ struct DoctorView(Doctor);
 impl View for DoctorView {
     fn draw(&self) -> Html {
         Html::trusted(format!("<h1>Doctor {}</h1>", self.0.number))
-    }
-}
-
-/// A URN no URL can print: what its type gives for its segment fails to write.
-#[derive(Clone)]
-struct UrnThatFailsToPrint(u64);
-
-impl From<UrnThatFailsToPrint> for u64 {
-    fn from(urn: UrnThatFailsToPrint) -> Self {
-        urn.0
-    }
-}
-
-struct TextThatFailsToPrint;
-
-impl Display for TextThatFailsToPrint {
-    fn fmt(&self, _formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        Err(fmt::Error)
-    }
-}
-
-impl UrlParameter for UrnThatFailsToPrint {
-    fn from_url_text(segment: &str) -> Option<Self> {
-        segment.parse().ok().map(Self)
-    }
-
-    fn url_text(&self) -> impl Display {
-        TextThatFailsToPrint
     }
 }
 

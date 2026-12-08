@@ -1,7 +1,10 @@
-use std::fmt::{self, Display, Write};
+use std::fmt::{self, Write};
 
-use htmx_rust::{Related, Relation, ResourceUrl, ResourceUrlAsText, Url, UrlParameter, UrlPattern};
+use htmx_rust::{Related, Relation, ResourceUrl, ResourceUrlAsText, Url, UrlPattern};
 use proptest::prelude::*;
+use support::UrnThatFailsToPrint;
+
+mod support;
 
 macro_rules! a_url_type_with_one_number_at {
     ($url_type:ident, $path:expr) => {
@@ -220,51 +223,63 @@ fn a_relation_is_its_name_whoever_declares_it() {
     assert_ne!(Relation::named("cancel"), Relation::UP);
 }
 
-struct DoctorUrnThatFailsToPrint;
-
-impl UrlParameter for DoctorUrnThatFailsToPrint {
-    fn from_url_text(_text: &str) -> Option<Self> {
-        Some(Self)
-    }
-
-    fn url_text(&self) -> impl Display {
-        fmt::from_fn(|_formatter| Err(fmt::Error))
-    }
-}
-
-struct DoctorUrlThatFailsToPrint(DoctorUrnThatFailsToPrint);
+struct DoctorUrlThatFailsToPrint(UrnThatFailsToPrint);
 
 impl ResourceUrl for DoctorUrlThatFailsToPrint {
-    type Parameters = (DoctorUrnThatFailsToPrint,);
+    type Parameters = (UrnThatFailsToPrint,);
 
     const URL_PATTERN: UrlPattern<Self::Parameters> = UrlPattern::ROOT
         .segment("doctors")
-        .parameter::<DoctorUrnThatFailsToPrint>();
+        .parameter::<UrnThatFailsToPrint>();
 
     fn from_parameters((doctor,): Self::Parameters) -> Self {
         Self(doctor)
     }
 
-    fn parameters(&self) -> (&DoctorUrnThatFailsToPrint,) {
+    fn parameters(&self) -> (&UrnThatFailsToPrint,) {
         (&self.0,)
     }
 }
 
 #[test]
 fn a_url_made_from_one_that_fails_to_print_is_made_without_a_panic_and_fails_to_print() {
-    let url = Url::from(DoctorUrlThatFailsToPrint(DoctorUrnThatFailsToPrint));
+    let url = Url::from(DoctorUrlThatFailsToPrint(UrnThatFailsToPrint(7)));
 
     assert_eq!(write!(String::new(), "{url}"), Err(fmt::Error));
 }
 
+struct AppointmentsOfADoctorUrl {
+    doctor: String,
+    reason: Option<String>,
+}
+
+impl ResourceUrl for AppointmentsOfADoctorUrl {
+    type Parameters = (String, Option<String>);
+
+    const URL_PATTERN: UrlPattern<Self::Parameters> = UrlPattern::ROOT
+        .segment("doctors")
+        .parameter::<String>()
+        .segment("appointments")
+        .query_parameter::<Option<String>>("reason");
+
+    fn from_parameters((doctor, reason): Self::Parameters) -> Self {
+        Self { doctor, reason }
+    }
+
+    fn parameters(&self) -> (&String, &Option<String>) {
+        (&self.doctor, &self.reason)
+    }
+}
+
 proptest! {
     #[test]
-    fn a_url_prints_what_the_url_of_the_url_type_it_was_made_from_prints(number: u64) {
-        let printed_by_its_url_type = AppointmentCancellationUrl { number }.display().to_string();
+    fn a_url_prints_what_the_url_of_the_url_type_it_was_made_from_prints(
+        doctor: String,
+        reason: Option<String>,
+    ) {
+        let url = AppointmentsOfADoctorUrl { doctor, reason };
+        let printed_by_its_url_type = url.display().to_string();
 
-        prop_assert_eq!(
-            Url::from(AppointmentCancellationUrl { number }).to_string(),
-            printed_by_its_url_type
-        );
+        prop_assert_eq!(Url::from(url).to_string(), printed_by_its_url_type);
     }
 }

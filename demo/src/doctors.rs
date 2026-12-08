@@ -19,13 +19,6 @@ pub struct DoctorsSearch {
 }
 
 impl DoctorsSearch {
-    pub fn first_page_of(specialty: Option<Specialty>) -> Self {
-        Self {
-            specialty,
-            page: PageNumber::FIRST,
-        }
-    }
-
     fn on_page(self, page: PageNumber) -> Self {
         Self { page, ..self }
     }
@@ -37,6 +30,13 @@ pub struct DoctorsUrl {
 }
 
 impl DoctorsUrl {
+    pub fn of_first_page_of(specialty: Option<Specialty>) -> Self {
+        Self {
+            specialty,
+            page: None,
+        }
+    }
+
     pub fn of(search: DoctorsSearch) -> Self {
         Self {
             specialty: search.specialty,
@@ -55,7 +55,7 @@ impl DoctorsUrl {
 impl Related for Specialty {
     fn get_related_url(&self, relation: Relation) -> Option<Url> {
         match relation {
-            self::DOCTORS => Some(DoctorsUrl::of(DoctorsSearch::first_page_of(Some(*self))).into()),
+            self::DOCTORS => Some(DoctorsUrl::of_first_page_of(Some(*self)).into()),
             _ => None,
         }
     }
