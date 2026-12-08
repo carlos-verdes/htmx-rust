@@ -40,9 +40,9 @@ use crate::{Relation, UntypedUrl};
 ///     }
 /// }
 ///
-/// pub struct Appointment { doctor: u64, next_of_its_doctor: Option<u64> }
+/// pub struct DoctorAppointment { doctor: u64, next_of_its_doctor: Option<u64> }
 ///
-/// impl Related for Appointment {
+/// impl Related for DoctorAppointment {
 ///     fn get_related_url(&self, relation: Relation) -> Option<UntypedUrl> {
 ///         match relation {
 ///             Relation::UP => Some(DoctorUrl { doctor: self.doctor }.into()),
@@ -54,7 +54,7 @@ use crate::{Relation, UntypedUrl};
 ///     }
 /// }
 ///
-/// let last_appointment_of_doctor_7 = Appointment { doctor: 7, next_of_its_doctor: None };
+/// let last_appointment_of_doctor_7 = DoctorAppointment { doctor: 7, next_of_its_doctor: None };
 ///
 /// let up = last_appointment_of_doctor_7.get_related_url(Relation::UP);
 /// assert_eq!(up.map(|doctor_url| doctor_url.to_string()).as_deref(), Some("/doctors/7"));

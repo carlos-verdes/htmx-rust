@@ -49,6 +49,7 @@ pub trait View {
 
 /// The one place in a view where another view is drawn, as the library gives it to that view:
 /// with what is drawn there for this request, if anything.
+#[derive(Clone)]
 pub struct Outlet {
     title_of_innermost_view: String,
     drawn_inside: Option<Html>,

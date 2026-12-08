@@ -4,28 +4,24 @@ use std::{
     fmt::{self, Write},
     ops::ControlFlow,
     panic::Location,
-    sync::Arc,
 };
 
 use axum::{
     Router,
     extract::{Request, State},
     http::{StatusCode, request::Parts},
-    response::{self, IntoResponse, Redirect, Response},
+    response::{IntoResponse, Redirect, Response},
     routing::{self, MethodRouter},
 };
 
 use crate::{
-    Get, ResourceUrlAsText, UrlParameters,
-    url::path_text,
-    url_pattern::UrlPatternTheCompilerAccepts,
-    way_up::{DrawAroundByUrlType, WayUpCannotBeDrawn, draw_view_requested},
+    Get, Related, Relation, ResourceUrlAsText, UrlParameters, url::path_text,
+    url_pattern::UrlPatternTheCompilerAccepts, way_up::answer_drawn_by,
 };
 
 /// The routes of the URL types an app answers, from which the library builds the app's router.
 pub struct UrlRoutes<S> {
     routes: Vec<UrlRouteGivenToAxum<S>>,
-    draw_around_by_url_type: DrawAroundByUrlType<S>,
 }
 
 /// A URL type the app answers: its path, with the type of each parameter where the parameter
@@ -40,7 +36,7 @@ struct UrlRoute {
 struct UrlRouteGivenToAxum<S> {
     route: UrlRoute,
     axum_path: String,
-    method_router_drawing_with: fn(Arc<DrawAroundByUrlType<S>>) -> MethodRouter<S>,
+    method_router: MethodRouter<S>,
 }
 
 impl<S> UrlRoutes<S>
@@ -48,27 +44,15 @@ where
     S: Clone + Send + Sync + 'static,
 {
     pub fn new() -> Self {
-        Self {
-            routes: Vec::new(),
-            draw_around_by_url_type: DrawAroundByUrlType::new(),
-        }
+        Self { routes: Vec::new() }
     }
 
-    /// GET at a URL of `U` is answered by the controller and the presenter of `U`, with their
-    /// view drawn inside the views on its way up: the view at the `up` of what the use case
-    /// returned, then the view at the `up` of that one, until one gives no `up`.
+    /// GET at a URL of `U` is answered by the controller and the presenter of `U`, with what
+    /// their view draws.
     ///
-    /// A way up that cannot be drawn is answered `500`: an `up` of a URL type that was not added
-    /// to these routes, an `up` that cannot be read from what it prints, a view whose HTML
-    /// does not hold what is drawn inside it, or more than
-    /// [`MOST_VIEWS_ONE_INSIDE_ANOTHER`](crate::MOST_VIEWS_ONE_INSIDE_ANOTHER) views. An `up`
-    /// leads only to a URL type of these routes: not to one of another `UrlRoutes`, even when
-    /// the two routers are merged.
-    ///
-    /// The library calls the controller of an `up` itself, with the request that was sent: a
-    /// layer over the route of that URL and not over the route requested does not run. What a
-    /// URL needs a layer for, such as a check that the visitor is signed in, is done by its
-    /// controller, or by a layer over the whole router.
+    /// When what the use case returned gives an `up`, that view is drawn inside the view at
+    /// that URL by [`drawing_views_inside_one_another`](crate::drawing_views_inside_one_another),
+    /// which the app puts around its router. Without it, what gives an `up` is answered `500`.
     ///
     /// Which route answers a request that two could is axum's to say, not the library's.
     #[track_caller]
@@ -84,9 +68,8 @@ where
                 source_location: Location::caller(),
             },
             axum_path: axum_path(&pattern),
-            method_router_drawing_with: method_router_drawing_with::<U>,
+            method_router: routing::get(answer_get::<U>),
         });
-        self.draw_around_by_url_type.add::<U>();
         self
     }
 
@@ -95,13 +78,12 @@ where
     /// What axum would refuse with a panic is returned as an error that names the URL types
     /// and the lines that added them.
     pub fn router(self) -> Result<Router<S>, UrlRoutesAtOnePlace> {
-        let draw_around_by_url_type = Arc::new(self.draw_around_by_url_type);
         let mut router = Router::new().without_v07_checks();
         let mut routed = Vec::<(String, UrlRoute)>::new();
         for UrlRouteGivenToAxum {
             route,
             axum_path,
-            method_router_drawing_with,
+            method_router,
         } in self.routes
         {
             if let Some((_, first)) = routed
@@ -113,10 +95,7 @@ where
                     second: route,
                 });
             }
-            router = router.route(
-                &axum_path,
-                method_router_drawing_with(Arc::clone(&draw_around_by_url_type)),
-            );
+            router = router.route(&axum_path, method_router);
             routed.push((axum_path, route));
         }
         Ok(router)
@@ -164,45 +143,15 @@ fn path_with_the_type_of_each_parameter<Parameters: UrlParameters>(
 
 /// Answers GET at a path axum routed to `U` with what the controller and the presenter of `U`
 /// give, unless the library answers before them.
-async fn answer_get<U>(
-    draw_around_by_url_type: Arc<DrawAroundByUrlType<U::State>>,
-    state: U::State,
-    request: Request,
-) -> Response
-where
-    U: Get,
-    U::State: Sync,
-{
-    let (request, _body) = request.into_parts();
+async fn answer_get<U: Get>(State(state): State<U::State>, request: Request) -> Response {
+    let (mut request, _body) = request.into_parts();
     let url = match url_or_answer_before_the_controller::<U>(&request) {
         ControlFlow::Continue(url) => url,
         ControlFlow::Break(answer_before_the_controller) => return answer_before_the_controller,
     };
-    let view_requested = draw_view_requested(url, &request, &state).await;
-    match draw_around_by_url_type
-        .draw_inside_the_views_on_the_way_up(view_requested, &request, &state)
-        .await
-    {
-        Ok(drawn) => response::Html(String::from(drawn)).into_response(),
-        Err(
-            WayUpCannotBeDrawn::UpOfAUrlTypeNotRouted
-            | WayUpCannotBeDrawn::UpThatReadsAsNoUrl
-            | WayUpCannotBeDrawn::ViewThatDoesNotDrawWhatIsInsideIt
-            | WayUpCannotBeDrawn::MoreViewsThanTheMostOneInsideAnother,
-        ) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
-    }
-}
-
-fn method_router_drawing_with<U>(
-    draw_around_by_url_type: Arc<DrawAroundByUrlType<U::State>>,
-) -> MethodRouter<U::State>
-where
-    U: Get + 'static,
-    U::State: Clone + Send + Sync + 'static,
-{
-    routing::get(move |State(state): State<U::State>, request: Request| {
-        answer_get::<U>(Arc::clone(&draw_around_by_url_type), state, request)
-    })
+    let resource = url.get(&request, &state).await;
+    let up_url = resource.get_related_url(Relation::UP);
+    answer_drawn_by(&U::present(resource).into_view(), up_url, &mut request)
 }
 
 /// The URL of `U` the request asks for, when its path is the text that URL prints. Otherwise

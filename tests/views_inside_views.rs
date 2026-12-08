@@ -3,24 +3,44 @@ use std::sync::{Arc, Mutex};
 use axum::{
     Router,
     body::{Body, to_bytes},
-    http::{Request, StatusCode, request::Parts},
+    extract::{self, OriginalUri},
+    http::{Request, StatusCode, header::LOCATION, request::Parts},
+    middleware::{self, Next},
+    response::{IntoResponse, Redirect, Response},
 };
 use htmx_rust::{
     Answer, Get, Html, MOST_VIEWS_ONE_INSIDE_ANOTHER, Outlet, Related, Relation, Resource,
-    ResourceUrl, UntypedUrl, UrlPattern, UrlRoutes, View,
+    ResourceUrl, UntypedUrl, UrlPattern, UrlRoutes, View, drawing_views_inside_one_another,
 };
 use proptest::prelude::*;
+use support::UrnThatFailsToPrint;
 use tower::ServiceExt;
+
+mod support;
 
 const WHO_ASKS: &str = "who-asks";
 const A_PATIENT: &str = "a patient";
 
 #[derive(Clone)]
 struct Clinic {
-    appointments: Vec<Appointment>,
     visiting_doctors: Vec<u64>,
     folders: Vec<Folder>,
     use_cases_asked: Arc<Mutex<Vec<UseCaseAsked>>>,
+    requests_received: Arc<Mutex<Vec<RequestReceived>>>,
+}
+
+/// A request as a controller received it: what it is for, and what axum's `OriginalUri` holds.
+#[derive(Debug, Clone, PartialEq)]
+struct RequestReceived {
+    is_for: String,
+    url_requested: Option<String>,
+}
+
+fn request_for(is_for: &str, url_requested: &str) -> RequestReceived {
+    RequestReceived {
+        is_for: is_for.to_owned(),
+        url_requested: Some(url_requested.to_owned()),
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -44,19 +64,19 @@ fn asked_by_a_patient_for(asked_for: &str) -> UseCaseAsked {
 }
 
 impl Clinic {
-    fn with_appointments(appointments: &[Appointment]) -> Self {
+    fn new() -> Self {
         Self {
-            appointments: appointments.to_vec(),
             visiting_doctors: Vec::new(),
             folders: Vec::new(),
             use_cases_asked: Arc::default(),
+            requests_received: Arc::default(),
         }
     }
 
     fn with_folders(folders: impl IntoIterator<Item = Folder>) -> Self {
         Self {
             folders: folders.into_iter().collect(),
-            ..Self::with_appointments(&[])
+            ..Self::new()
         }
     }
 
@@ -76,6 +96,20 @@ impl Clinic {
             asked_for,
             who_asks,
         });
+        self.requests_received
+            .lock()
+            .unwrap()
+            .push(RequestReceived {
+                is_for: request.uri.to_string(),
+                url_requested: request
+                    .extensions
+                    .get::<OriginalUri>()
+                    .map(|OriginalUri(url_requested)| url_requested.to_string()),
+            });
+    }
+
+    fn requests_received(&self) -> Vec<RequestReceived> {
+        self.requests_received.lock().unwrap().clone()
     }
 
     fn use_cases_asked(&self) -> Vec<UseCaseAsked> {
@@ -218,76 +252,86 @@ impl View for DoctorView {
     }
 }
 
-struct AppointmentUrl {
+struct DoctorAppointmentUrl {
+    doctor: u64,
     appointment: u64,
 }
 
-impl ResourceUrl for AppointmentUrl {
-    type Parameters = (u64,);
+impl ResourceUrl for DoctorAppointmentUrl {
+    type Parameters = (u64, u64);
 
-    const URL_PATTERN: UrlPattern<(u64,)> =
-        UrlPattern::ROOT.segment("appointments").parameter::<u64>();
+    const URL_PATTERN: UrlPattern<(u64, u64)> = UrlPattern::ROOT
+        .segment("doctors")
+        .parameter::<u64>()
+        .segment("appointments")
+        .parameter::<u64>();
 
-    fn from_parameters((appointment,): (u64,)) -> Self {
-        Self { appointment }
+    fn from_parameters((doctor, appointment): (u64, u64)) -> Self {
+        Self {
+            doctor,
+            appointment,
+        }
     }
 
-    fn parameters(&self) -> (&u64,) {
-        (&self.appointment,)
+    fn parameters(&self) -> (&u64, &u64) {
+        (&self.doctor, &self.appointment)
     }
 }
 
-impl Get for AppointmentUrl {
+impl Get for DoctorAppointmentUrl {
     type State = Clinic;
-    type Resource = Appointment;
-    type View = AppointmentView;
+    type Resource = DoctorAppointment;
+    type View = DoctorAppointmentView;
 
-    async fn get(self, request: &Parts, clinic: &Clinic) -> Appointment {
-        clinic.keep_use_case_asked(format!("appointment {}", self.appointment), request);
-        clinic
-            .appointments
-            .iter()
-            .find(|appointment| appointment.appointment == self.appointment)
-            .copied()
-            .unwrap_or(Appointment {
-                appointment: self.appointment,
-                doctor: None,
-            })
+    async fn get(self, request: &Parts, clinic: &Clinic) -> DoctorAppointment {
+        clinic.keep_use_case_asked(
+            format!("appointment {} of doctor {}", self.appointment, self.doctor),
+            request,
+        );
+        DoctorAppointment {
+            doctor: self.doctor,
+            appointment: self.appointment,
+        }
     }
 
-    fn present(appointment: Appointment) -> Answer<AppointmentView> {
-        Answer::ok(AppointmentView(appointment))
+    fn present(appointment: DoctorAppointment) -> Answer<DoctorAppointmentView> {
+        Answer::ok(DoctorAppointmentView(appointment))
     }
 }
 
-#[derive(Clone, Copy)]
-struct Appointment {
+struct DoctorAppointment {
+    doctor: u64,
     appointment: u64,
-    doctor: Option<u64>,
 }
 
-impl Related for Appointment {
+impl Related for DoctorAppointment {
     fn get_related_url(&self, relation: Relation) -> Option<UntypedUrl> {
         match relation {
-            Relation::UP => self.doctor.map(|doctor| DoctorUrl { doctor }.into()),
+            Relation::UP => Some(
+                DoctorUrl {
+                    doctor: self.doctor,
+                }
+                .into(),
+            ),
             _ => None,
         }
     }
 }
 
-impl Resource for Appointment {
-    type CanonicalUrl = AppointmentUrl;
+impl Resource for DoctorAppointment {
+    type CanonicalUrl = DoctorAppointmentUrl;
 
-    fn canonical_url(&self) -> AppointmentUrl {
-        AppointmentUrl {
+    fn canonical_url(&self) -> DoctorAppointmentUrl {
+        DoctorAppointmentUrl {
+            doctor: self.doctor,
             appointment: self.appointment,
         }
     }
 }
 
-struct AppointmentView(Appointment);
+struct DoctorAppointmentView(DoctorAppointment);
 
-impl View for AppointmentView {
+impl View for DoctorAppointmentView {
     fn title(&self) -> String {
         format!("Appointment {}", self.0.appointment)
     }
@@ -395,7 +439,11 @@ fn folders_numbered_from_1_each_in_the_one_before(folders: usize) -> Vec<Folder>
 }
 
 fn url_of_a_view_that_draws_nothing_of_what_is_inside_it() -> UntypedUrl {
-    AppointmentUrl { appointment: 3 }.into()
+    DoctorAppointmentUrl {
+        doctor: 7,
+        appointment: 3,
+    }
+    .into()
 }
 
 impl Related for Folder {
@@ -459,22 +507,39 @@ impl ResourceUrl for UrlTheAppRoutesNothingTo {
     fn parameters(&self) {}
 }
 
-fn app_of(clinic: &Clinic) -> Router {
+struct UrlThatFailsToPrint(UrnThatFailsToPrint);
+
+impl ResourceUrl for UrlThatFailsToPrint {
+    type Parameters = (UrnThatFailsToPrint,);
+
+    const URL_PATTERN: UrlPattern<(UrnThatFailsToPrint,)> = UrlPattern::ROOT
+        .segment("shelves")
+        .parameter::<UrnThatFailsToPrint>();
+
+    fn from_parameters((urn,): (UrnThatFailsToPrint,)) -> Self {
+        Self(urn)
+    }
+
+    fn parameters(&self) -> (&UrnThatFailsToPrint,) {
+        (&self.0,)
+    }
+}
+
+fn routes_of_every_url_type() -> UrlRoutes<Clinic> {
     UrlRoutes::new()
         .route_get_to::<HomeUrl>()
         .route_get_to::<DoctorUrl>()
-        .route_get_to::<AppointmentUrl>()
+        .route_get_to::<DoctorAppointmentUrl>()
         .route_get_to::<FolderUrl>()
-        .router()
-        .unwrap()
-        .with_state(clinic.clone())
 }
 
-fn appointment_of_doctor(appointment: u64, doctor: u64) -> Appointment {
-    Appointment {
-        appointment,
-        doctor: Some(doctor),
-    }
+fn app_of(clinic: &Clinic) -> Router {
+    drawing_views_inside_one_another(
+        routes_of_every_url_type()
+            .router()
+            .unwrap()
+            .with_state(clinic.clone()),
+    )
 }
 
 async fn status_and_html_answered_to(app: &Router, request: Request<Body>) -> (StatusCode, String) {
@@ -501,6 +566,10 @@ async fn assert_get_answers_500_with_nothing_drawn(app: &Router, path: &str) {
     assert_eq!((status, html.as_str()), ANSWER_500_WITH_NOTHING_DRAWN);
 }
 
+const APPOINTMENT_3_INSIDE_DOCTOR_7_INSIDE_THE_HOME: &str = "<html><head><title>Appointment 3</title></head><body><main>\
+     <h1>Doctor 7</h1><section><p>Appointment 3</p></section>\
+     </main></body></html>";
+
 #[test]
 fn an_outlet_gives_what_is_drawn_inside_it_each_time_it_is_asked() {
     let appointment_drawn = Html::trusted("<p>Appointment 3</p>");
@@ -521,21 +590,16 @@ fn an_outlet_with_nothing_inside_gives_nothing_and_the_title_of_its_view() {
 
 #[tokio::test]
 async fn a_view_is_drawn_in_the_outlet_of_the_view_at_its_up_and_that_one_at_its_own_up() {
-    let app = app_of(&Clinic::with_appointments(&[appointment_of_doctor(3, 7)]));
+    let app = app_of(&Clinic::new());
 
-    let html = html_answered_to_get(&app, "/appointments/3").await;
+    let html = html_answered_to_get(&app, "/doctors/7/appointments/3").await;
 
-    assert_eq!(
-        html,
-        "<html><head><title>Appointment 3</title></head><body><main>\
-         <h1>Doctor 7</h1><section><p>Appointment 3</p></section>\
-         </main></body></html>"
-    );
+    assert_eq!(html, APPOINTMENT_3_INSIDE_DOCTOR_7_INSIDE_THE_HOME);
 }
 
 #[tokio::test]
 async fn the_view_requested_draws_the_default_content_of_its_outlet_and_gives_the_title() {
-    let app = app_of(&Clinic::with_appointments(&[]));
+    let app = app_of(&Clinic::new());
 
     let html = html_answered_to_get(&app, "/doctors/7").await;
 
@@ -549,7 +613,7 @@ async fn the_view_requested_draws_the_default_content_of_its_outlet_and_gives_th
 
 #[tokio::test]
 async fn what_never_gives_an_up_is_answered_with_what_its_view_draws_and_its_own_title() {
-    let app = app_of(&Clinic::with_appointments(&[]));
+    let app = app_of(&Clinic::new());
 
     let html = html_answered_to_get(&app, "/").await;
 
@@ -561,25 +625,24 @@ async fn what_never_gives_an_up_is_answered_with_what_its_view_draws_and_its_own
 
 #[tokio::test]
 async fn what_gives_no_up_for_its_state_is_answered_with_what_its_view_draws() {
-    let clinic = Clinic::with_appointments(&[Appointment {
-        appointment: 4,
-        doctor: None,
-    }]);
+    let clinic = Clinic::new().where_the_doctor_only_visits(9);
     let app = app_of(&clinic);
 
-    let html = html_answered_to_get(&app, "/appointments/4").await;
+    let html = html_answered_to_get(&app, "/doctors/9").await;
 
-    assert_eq!(html, "<p>Appointment 4</p>");
-    assert_eq!(clinic.use_cases_asked(), [asked_for("appointment 4")]);
+    assert_eq!(
+        html,
+        "<h1>Doctor 9</h1><section><p>No appointment chosen</p></section>"
+    );
+    assert_eq!(clinic.use_cases_asked(), [asked_for("doctor 9")]);
 }
 
 #[tokio::test]
 async fn a_view_on_the_way_up_whose_resource_gives_no_up_is_the_outermost_one_drawn() {
-    let clinic =
-        Clinic::with_appointments(&[appointment_of_doctor(5, 9)]).where_the_doctor_only_visits(9);
+    let clinic = Clinic::new().where_the_doctor_only_visits(9);
     let app = app_of(&clinic);
 
-    let html = html_answered_to_get(&app, "/appointments/5").await;
+    let html = html_answered_to_get(&app, "/doctors/9/appointments/5").await;
 
     assert_eq!(
         html,
@@ -587,16 +650,19 @@ async fn a_view_on_the_way_up_whose_resource_gives_no_up_is_the_outermost_one_dr
     );
     assert_eq!(
         clinic.use_cases_asked(),
-        [asked_for("appointment 5"), asked_for("doctor 9")]
+        [
+            asked_for("appointment 5 of doctor 9"),
+            asked_for("doctor 9")
+        ]
     );
 }
 
 #[tokio::test]
-async fn each_controller_on_the_way_up_receives_the_url_given_and_the_request_sent() {
-    let clinic = Clinic::with_appointments(&[appointment_of_doctor(3, 7)]);
+async fn each_controller_on_the_way_up_receives_a_request_for_its_own_url_with_the_headers_sent() {
+    let clinic = Clinic::new();
     let app = app_of(&clinic);
 
-    let request_of_a_patient = Request::get("/appointments/3")
+    let request_of_a_patient = Request::get("/doctors/7/appointments/3")
         .header(WHO_ASKS, A_PATIENT)
         .body(Body::empty())
         .unwrap();
@@ -605,10 +671,108 @@ async fn each_controller_on_the_way_up_receives_the_url_given_and_the_request_se
     assert_eq!(
         clinic.use_cases_asked(),
         [
-            asked_by_a_patient_for("appointment 3"),
+            asked_by_a_patient_for("appointment 3 of doctor 7"),
             asked_by_a_patient_for("doctor 7"),
             asked_by_a_patient_for("home"),
         ]
+    );
+    assert_eq!(
+        clinic.requests_received(),
+        [
+            request_for("/doctors/7/appointments/3", "/doctors/7/appointments/3"),
+            request_for("/doctors/7", "/doctors/7/appointments/3"),
+            request_for("/", "/doctors/7/appointments/3"),
+        ]
+    );
+}
+
+async fn ask_who_does_not_say_who_asks_to_sign_in(
+    OriginalUri(url_requested): OriginalUri,
+    request: extract::Request,
+    route: Next,
+) -> Response {
+    if request.headers().contains_key(WHO_ASKS) {
+        route.run(request).await
+    } else {
+        Redirect::to(&format!("/sign-in?return-to={url_requested}")).into_response()
+    }
+}
+
+fn app_where_a_doctor_is_shown_only_to_who_says_who_asks(clinic: &Clinic) -> Router {
+    let routes_open_to_all = UrlRoutes::new()
+        .route_get_to::<HomeUrl>()
+        .route_get_to::<DoctorAppointmentUrl>()
+        .router()
+        .unwrap();
+    let routes_of_who_says_who_asks = UrlRoutes::new()
+        .route_get_to::<DoctorUrl>()
+        .router()
+        .unwrap()
+        .layer(middleware::from_fn(
+            ask_who_does_not_say_who_asks_to_sign_in,
+        ));
+    drawing_views_inside_one_another(
+        routes_open_to_all
+            .merge(routes_of_who_says_who_asks)
+            .with_state(clinic.clone()),
+    )
+}
+
+#[tokio::test]
+async fn a_layer_over_the_route_of_an_up_runs_and_what_it_answers_is_what_the_client_receives() {
+    let clinic = Clinic::new();
+    let app = app_where_a_doctor_is_shown_only_to_who_says_who_asks(&clinic);
+
+    let request_that_does_not_say_who_asks = Request::get("/doctors/7/appointments/3")
+        .body(Body::empty())
+        .unwrap();
+    let answer = app
+        .clone()
+        .oneshot(request_that_does_not_say_who_asks)
+        .await
+        .unwrap();
+
+    assert_eq!(answer.status(), StatusCode::SEE_OTHER);
+    assert_eq!(
+        answer.headers().get(LOCATION).unwrap(),
+        "/sign-in?return-to=/doctors/7/appointments/3"
+    );
+    assert_eq!(
+        clinic.use_cases_asked(),
+        [asked_for("appointment 3 of doctor 7")]
+    );
+}
+
+#[tokio::test]
+async fn an_up_across_two_url_routes_is_drawn_and_a_layer_over_its_route_lets_it_through() {
+    let app = app_where_a_doctor_is_shown_only_to_who_says_who_asks(&Clinic::new());
+
+    let request_of_a_patient = Request::get("/doctors/7/appointments/3")
+        .header(WHO_ASKS, A_PATIENT)
+        .body(Body::empty())
+        .unwrap();
+    let (status, html) = status_and_html_answered_to(&app, request_of_a_patient).await;
+
+    assert_eq!(
+        (status, html.as_str()),
+        (
+            StatusCode::OK,
+            APPOINTMENT_3_INSIDE_DOCTOR_7_INSIDE_THE_HOME
+        )
+    );
+}
+
+#[tokio::test]
+async fn an_app_that_does_not_draw_views_inside_one_another_answers_500_to_what_gives_an_up() {
+    let app = routes_of_every_url_type()
+        .router()
+        .unwrap()
+        .with_state(Clinic::new());
+
+    assert_get_answers_500_with_nothing_drawn(&app, "/doctors/7").await;
+    assert_eq!(
+        html_answered_to_get(&app, "/").await,
+        "<html><head><title>Seaside</title></head><body><main><p>Welcome</p></main></body></html>"
     );
 }
 
@@ -640,21 +804,27 @@ async fn a_folder_inside_itself_answers_500_once_the_most_views_are_drawn() {
 }
 
 #[tokio::test]
-async fn an_up_the_app_routes_nothing_to_answers_500() {
+async fn an_up_the_app_routes_nothing_to_answers_what_the_app_answers_there() {
     let app = app_of(&Clinic::with_folders([folder_in(
         "old",
         UrlTheAppRoutesNothingTo.into(),
     )]));
 
-    assert_get_answers_500_with_nothing_drawn(&app, "/folders/old").await;
+    assert_eq!(
+        status_and_html_answered_to_get(&app, "/folders/old").await,
+        status_and_html_answered_to_get(&app, "/archive").await
+    );
+    assert_eq!(
+        status_and_html_answered_to_get(&app, "/archive").await.0,
+        StatusCode::NOT_FOUND
+    );
 }
 
 #[tokio::test]
-async fn an_up_that_prints_a_path_that_reads_as_no_url_answers_500() {
-    let folder_with_no_name = folder_url("");
+async fn an_up_that_fails_to_print_answers_500() {
     let app = app_of(&Clinic::with_folders([folder_in(
         "lost",
-        folder_with_no_name,
+        UrlThatFailsToPrint(UrnThatFailsToPrint(7)).into(),
     )]));
 
     assert_get_answers_500_with_nothing_drawn(&app, "/folders/lost").await;
@@ -669,29 +839,6 @@ async fn a_view_on_the_way_up_that_does_not_draw_what_is_inside_it_answers_500()
     let app = app_of(&clinic);
 
     assert_get_answers_500_with_nothing_drawn(&app, "/folders/notes").await;
-}
-
-#[tokio::test]
-async fn an_up_to_a_url_type_of_another_url_routes_answers_500_though_their_routers_are_merged() {
-    let clinic = Clinic::with_appointments(&[appointment_of_doctor(3, 7)]);
-    let router_of_the_home_and_the_doctors = UrlRoutes::new()
-        .route_get_to::<HomeUrl>()
-        .route_get_to::<DoctorUrl>()
-        .router()
-        .unwrap();
-    let router_of_the_appointments = UrlRoutes::new()
-        .route_get_to::<AppointmentUrl>()
-        .router()
-        .unwrap();
-    let app = router_of_the_home_and_the_doctors
-        .merge(router_of_the_appointments)
-        .with_state(clinic);
-
-    assert_get_answers_500_with_nothing_drawn(&app, "/appointments/3").await;
-    assert_eq!(
-        status_and_html_answered_to_get(&app, "/doctors/7").await.0,
-        StatusCode::OK
-    );
 }
 
 #[tokio::test]
@@ -720,9 +867,12 @@ proptest! {
         appointment: u64,
         doctor: u64,
     ) {
-        let app = app_of(&Clinic::with_appointments(&[appointment_of_doctor(appointment, doctor)]));
+        let app = app_of(&Clinic::new());
 
-        let html = answered(html_answered_to_get(&app, &format!("/appointments/{appointment}")));
+        let html = answered(html_answered_to_get(
+            &app,
+            &format!("/doctors/{doctor}/appointments/{appointment}"),
+        ));
 
         prop_assert_eq!(
             html,
