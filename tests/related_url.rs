@@ -1,4 +1,6 @@
-use htmx_rust::{Related, Relation, ResourceUrl, ResourceUrlAsText, Url, UrlPattern};
+use std::fmt::{self, Display, Write};
+
+use htmx_rust::{Related, Relation, ResourceUrl, ResourceUrlAsText, Url, UrlParameter, UrlPattern};
 use proptest::prelude::*;
 
 macro_rules! a_url_type_with_one_number_at {
@@ -96,7 +98,7 @@ impl Related for Appointment {
             Relation::NEXT => self
                 .next_of_its_doctor
                 .map(|number| AppointmentUrl { number }.into()),
-            CANCEL => (!self.is_cancelled).then(|| {
+            crate::CANCEL => (!self.is_cancelled).then(|| {
                 AppointmentCancellationUrl {
                     number: self.number,
                 }
@@ -216,6 +218,43 @@ fn a_relation_prints_its_name_as_a_view_writes_it_in_rel() {
 fn a_relation_is_its_name_whoever_declares_it() {
     assert_eq!(Relation::named("up"), Relation::UP);
     assert_ne!(Relation::named("cancel"), Relation::UP);
+}
+
+struct DoctorUrnThatFailsToPrint;
+
+impl UrlParameter for DoctorUrnThatFailsToPrint {
+    fn from_url_text(_text: &str) -> Option<Self> {
+        Some(Self)
+    }
+
+    fn url_text(&self) -> impl Display {
+        fmt::from_fn(|_formatter| Err(fmt::Error))
+    }
+}
+
+struct DoctorUrlThatFailsToPrint(DoctorUrnThatFailsToPrint);
+
+impl ResourceUrl for DoctorUrlThatFailsToPrint {
+    type Parameters = (DoctorUrnThatFailsToPrint,);
+
+    const URL_PATTERN: UrlPattern<Self::Parameters> = UrlPattern::ROOT
+        .segment("doctors")
+        .parameter::<DoctorUrnThatFailsToPrint>();
+
+    fn from_parameters((doctor,): Self::Parameters) -> Self {
+        Self(doctor)
+    }
+
+    fn parameters(&self) -> (&DoctorUrnThatFailsToPrint,) {
+        (&self.0,)
+    }
+}
+
+#[test]
+fn a_url_made_from_one_that_fails_to_print_is_made_without_a_panic_and_fails_to_print() {
+    let url = Url::from(DoctorUrlThatFailsToPrint(DoctorUrnThatFailsToPrint));
+
+    assert_eq!(write!(String::new(), "{url}"), Err(fmt::Error));
 }
 
 proptest! {

@@ -2,7 +2,7 @@ use std::fmt::Display;
 
 use htmx_rust::{Related, Relation, Url, UrlParameter};
 
-use crate::doctors::{DOCTORS, DoctorsSearch, DoctorsUrl};
+use crate::doctors::{self, DoctorsSearch, DoctorsUrl};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Specialty {
@@ -34,7 +34,9 @@ impl Specialty {
 impl Related for Specialty {
     fn get_related_url(&self, relation: Relation) -> Option<Url> {
         match relation {
-            DOCTORS => Some(DoctorsUrl::of(DoctorsSearch::first_page_of(Some(*self))).into()),
+            doctors::DOCTORS => {
+                Some(DoctorsUrl::of(DoctorsSearch::first_page_of(Some(*self))).into())
+            }
             _ => None,
         }
     }

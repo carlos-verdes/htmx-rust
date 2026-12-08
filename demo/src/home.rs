@@ -7,7 +7,7 @@ use maud::html;
 
 use crate::{
     clinic::Clinic,
-    doctors::{DOCTORS, DoctorsSearch, DoctorsUrl},
+    doctors::{self, DOCTORS, DoctorsSearch, DoctorsUrl},
     document::document,
     specialty::Specialty,
 };
@@ -56,7 +56,7 @@ impl Resource for Home {
 impl Related for Home {
     fn get_related_url(&self, relation: Relation) -> Option<Url> {
         match relation {
-            DOCTORS => Some(DoctorsUrl::of(DoctorsSearch::first_page_of(None)).into()),
+            doctors::DOCTORS => Some(DoctorsUrl::of(DoctorsSearch::first_page_of(None)).into()),
             _ => None,
         }
     }

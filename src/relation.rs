@@ -15,6 +15,27 @@ use std::fmt::{self, Display};
 /// assert_eq!(CANCEL.to_string(), "cancel");
 /// assert_eq!(Relation::PREVIOUS.to_string(), "prev");
 /// ```
+///
+/// In a `match`, an app writes its relation with a path, as it writes the library's
+/// (`Relation::UP`). Rust reads a bare name that is no constant as a new variable, which matches
+/// every relation, and only warns. A path that names no constant does not compile:
+///
+/// ```compile_fail,E0531
+/// use htmx_rust::Relation;
+///
+/// pub mod relations {
+///     use htmx_rust::Relation;
+///
+///     pub const CANCEL: Relation = Relation::named("cancel");
+/// }
+///
+/// fn is_given_by_an_appointment(relation: Relation) -> bool {
+///     match relation {
+///         Relation::UP | relations::CANCLE => true,
+///         _ => false,
+///     }
+/// }
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Relation {
     name: &'static str,

@@ -341,6 +341,8 @@ pub(crate) fn path_text<UrlType: ResourceUrl>(url: &UrlType) -> impl Display {
 /// assert_eq!(url.to_string(), "/doctors/7");
 /// ```
 ///
+/// One made from a URL that fails to print, because a parameter of it does, fails to print too.
+///
 /// It is made only from a URL type, so no URL is written by hand. One made from text does not
 /// compile:
 ///
@@ -350,19 +352,20 @@ pub(crate) fn path_text<UrlType: ResourceUrl>(url: &UrlType) -> impl Display {
 /// ```
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Url {
-    printed: String,
+    printed: Result<String, fmt::Error>,
 }
 
 impl<UrlType: ResourceUrl> From<UrlType> for Url {
     fn from(url: UrlType) -> Self {
+        let mut printed = String::new();
         Self {
-            printed: url.display().to_string(),
+            printed: write!(printed, "{}", url.display()).map(|()| printed),
         }
     }
 }
 
 impl Display for Url {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(&self.printed)
+        formatter.write_str(self.printed.as_ref().map_err(|fmt::Error| fmt::Error)?)
     }
 }
