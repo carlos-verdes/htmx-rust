@@ -52,6 +52,15 @@ impl DoctorsUrl {
     }
 }
 
+impl Related for Specialty {
+    fn get_related_url(&self, relation: Relation) -> Option<Url> {
+        match relation {
+            self::DOCTORS => Some(DoctorsUrl::of(DoctorsSearch::first_page_of(Some(*self))).into()),
+            _ => None,
+        }
+    }
+}
+
 impl ResourceUrl for DoctorsUrl {
     type Parameters = (Option<Specialty>, Option<PageNumber>);
 

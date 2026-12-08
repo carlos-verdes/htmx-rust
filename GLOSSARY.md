@@ -31,7 +31,7 @@ The preferred one among the URLs a resource is found at, given by the resource.
 _Avoid_: Self (the URL of the request), permalink
 
 **Related URL**:
-A URL that what a use case returned, a resource or an error, gives with a relation and only when its state allows it: the next page of what a search found, the doctor of an appointment.
+A URL that what a use case returned, a resource or an error, or any part of it gives with a relation and only when its state allows it: the next page of what a search found, the doctor of an appointment, the doctors of each specialty the home lists.
 _Avoid_: Action
 
 **Relation**:
