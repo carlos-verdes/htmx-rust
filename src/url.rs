@@ -1,4 +1,4 @@
-use axum::http::uri::PathAndQuery;
+use http::uri::PathAndQuery;
 
 use crate::{UrlParameters, UrlPattern, url_pattern::UrlPatternTheCompilerAccepts};
 

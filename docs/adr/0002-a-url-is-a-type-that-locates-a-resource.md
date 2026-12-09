@@ -32,7 +32,7 @@ How the URLs of a resource are shown is presentation: the view draws them. The l
 - **A macro that checks the path**: a macro may come later as a shorter way to write a URL type, not as what makes it correct.
 - **`url::Url` or `http::Uri` as what a URL type gives**: `url::Url` holds only absolute URLs, and a URL type knows no scheme and no host; `http::Uri` holds an absolute URL and `*` too.
 - **A parameter that prints itself** (`impl Display`): printing may fail, so a URL made from one held a failure the model does not have.
-- **A type of the library for a related URL, made only from a URL type** (`UntypedUrl`): it refused a URL written as text, and nothing outside the library read it. An app makes its URLs from its URL types, and what reads a URL reads a `PathAndQuery`.
+- **A type of the library for a related URL, made only from a URL type** (`UntypedUrl`): an app makes its URLs from its URL types, so the type kept nothing right that they do not, and nothing outside the library read it: what reads a URL reads a `PathAndQuery`.
 - **The app adds each URL type to its own router**, with `Router::route`: the path is written a second time, and axum panics when two routes are at one place.
 - **A rule of the library for two routes that one request reaches**, such as the first one added answers, or the two are an error: the library should only make sure it answers the requests it is meant to answer, and a rule of its own would contradict the framework under it, or the next one it is used with.
 - **Another spelling answered as the printed one, with `200`**: one page at two addresses, and nothing tells whoever wrote the link which one is right.

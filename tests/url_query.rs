@@ -401,7 +401,7 @@ proptest! {
     }
 
     #[test]
-    fn the_path_and_query_of_a_url_read_back_as_that_url_whatever_its_parameters(
+    fn the_path_and_query_of_a_url_read_back_as_that_url_when_each_of_its_parameters_reads_back(
         patient in a_text_a_segment_reads_back(),
         year in any::<u64>(),
         reason in a_name_a_url_reads_back(),

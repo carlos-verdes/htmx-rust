@@ -17,9 +17,9 @@ mod view;
 mod way_up;
 
 pub use answer::Answer;
-pub use axum::http::uri::PathAndQuery;
 pub use get::Get;
 pub use html::Html;
+pub use http::uri::PathAndQuery;
 pub use related::Related;
 pub use relation::Relation;
 pub use resource::Resource;
