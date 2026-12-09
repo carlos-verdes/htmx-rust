@@ -268,14 +268,6 @@ fn a_query_that_reads_does_not_make_a_url_of_a_path_that_does_not() {
     );
 }
 
-#[test]
-fn a_url_prints_its_path_as_a_text_that_holds_no_query() {
-    let url = doctors_url(Some("smith"), Some(2));
-
-    assert!(url.prints_its_path_as("/doctors"));
-    assert!(!url.prints_its_path_as("/doctors?name=smith&page=2"));
-}
-
 #[derive(Debug, PartialEq)]
 struct HomeUrl {
     page: Option<u64>,

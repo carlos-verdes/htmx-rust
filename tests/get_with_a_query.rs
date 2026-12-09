@@ -288,6 +288,51 @@ async fn another_spelling_of_the_path_answers_308_with_the_query_as_it_was_sent(
     assert_eq!(clinic.appointments_searched_for(), NO_SEARCH);
 }
 
+const MOST_BYTES_HTTP_HOLDS_IN_A_PATH_AND_QUERY: usize = 65_534;
+
+#[tokio::test]
+async fn a_request_for_a_url_that_prints_more_than_http_holds_answers_414_and_calls_no_use_case() {
+    let clinic = Clinic::default();
+    let appointments_of_a_patient = "/doctors/7/appointments?patient=";
+    let patient_that_fills_what_http_holds =
+        "a".repeat(MOST_BYTES_HTTP_HOLDS_IN_A_PATH_AND_QUERY - appointments_of_a_patient.len());
+    let url_as_long_as_http_holds =
+        format!("{appointments_of_a_patient}{patient_that_fills_what_http_holds}");
+    let as_long_in_the_request_and_longer_printed = format!(
+        "{appointments_of_a_patient}!{}",
+        &patient_that_fills_what_http_holds[1..]
+    );
+
+    let at_the_longest = answer_of_get(&app(&clinic), &url_as_long_as_http_holds).await;
+    let at_one_that_prints_longer =
+        answer_of_get(&app(&clinic), &as_long_in_the_request_and_longer_printed).await;
+
+    assert_eq!(at_the_longest.status(), StatusCode::OK);
+    assert_eq!(at_one_that_prints_longer.status(), StatusCode::URI_TOO_LONG);
+    assert_eq!(
+        clinic.appointments_searched_for(),
+        [DoctorAppointmentsUrl {
+            doctor: 7,
+            patient: Some(patient_that_fills_what_http_holds),
+            page: None,
+        }]
+    );
+}
+
+#[tokio::test]
+async fn a_parameter_the_url_type_does_not_name_is_no_part_of_what_the_url_prints_however_long() {
+    let clinic = Clinic::default();
+    let longer_printed_than_http_holds = "!".repeat(30_000);
+
+    let response = answer_of_get(
+        &app(&clinic),
+        &format!("/doctors/7/appointments?mode={longer_printed_than_http_holds}&page=2"),
+    )
+    .await;
+
+    assert_eq!(response.status(), StatusCode::OK);
+}
+
 struct AppointmentsOfADayUrl {
     day: String,
 }

@@ -216,23 +216,6 @@ pub trait ResourceUrl: Sized {
 /// }
 /// ```
 ///
-/// Nor one that writes `prints_its_path_as`:
-///
-/// ```compile_fail,E0407
-/// # use htmx_rust::{ResourceUrl, UrlPattern};
-/// # pub struct DoctorsUrl;
-/// impl ResourceUrl for DoctorsUrl {
-///     # type Parameters = ();
-///     # const URL_PATTERN: UrlPattern = UrlPattern::ROOT.segment("doctors");
-///     # fn from_parameters((): ()) -> Self { Self }
-///     # fn parameters(&self) {}
-///     // ...
-///     fn prints_its_path_as(&self, path: &str) -> bool {
-///         path == "/doctor"
-///     }
-/// }
-/// ```
-///
 /// Neither does an app that implements this trait:
 ///
 /// ```compile_fail,E0119
@@ -274,18 +257,11 @@ pub trait ResourceUrlAsText: ResourceUrl {
     /// The path of this URL and its query as a form sends it: what a link to it holds, and what
     /// a request for it asks.
     ///
-    /// `http` holds no path and query longer than 65,534 bytes, which no request carries
-    /// either: a URL that prints more gives `/`.
+    /// `http` holds no path and query longer than 65,534 bytes: a URL that prints more gives
+    /// `/`. A request for such a URL is answered `414` before the controller, so the URL a
+    /// controller receives gives its own.
     fn path_and_query(&self) -> PathAndQuery {
-        let mut printed = String::new();
-        UrlPatternTheCompilerAccepts::of::<Self>().write(&self.parameters(), &mut printed);
-        PathAndQuery::try_from(printed).unwrap_or(ROOT)
-    }
-
-    /// Whether this URL prints `path` as its path, character for character: the doctor's URL
-    /// that prints `/doctors/7` does not print `/doctors/007`, which reads as the same URL.
-    fn prints_its_path_as(&self, path: &str) -> bool {
-        printed_path(self) == path
+        path_and_query_http_holds(self).unwrap_or(ROOT)
     }
 }
 
@@ -293,9 +269,11 @@ impl<UrlType: ResourceUrl> ResourceUrlAsText for UrlType {}
 
 const ROOT: PathAndQuery = PathAndQuery::from_static("/");
 
-/// What `url` prints before its query.
-pub(crate) fn printed_path<UrlType: ResourceUrl>(url: &UrlType) -> String {
+/// What `url` prints, when `http` holds a path and query that long.
+pub(crate) fn path_and_query_http_holds<UrlType: ResourceUrl>(
+    url: &UrlType,
+) -> Option<PathAndQuery> {
     let mut printed = String::new();
-    UrlPatternTheCompilerAccepts::of::<UrlType>().write_path(&url.parameters(), &mut printed);
-    printed
+    UrlPatternTheCompilerAccepts::of::<UrlType>().write(&url.parameters(), &mut printed);
+    PathAndQuery::try_from(printed).ok()
 }

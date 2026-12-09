@@ -9,7 +9,7 @@ use axum::{
 };
 
 use crate::{
-    Get, Related, Relation, ResourceUrlAsText, UrlParameters, url::printed_path,
+    Get, Related, Relation, ResourceUrlAsText, UrlParameters, url::path_and_query_http_holds,
     url_pattern::UrlPatternTheCompilerAccepts, way_up::answer_drawn_by,
 };
 
@@ -149,19 +149,24 @@ async fn answer_get<U: Get>(State(state): State<U::State>, request: Request) -> 
 }
 
 /// The URL of `U` the request asks for, when its path is the text that URL prints. Otherwise
-/// the library answers: `404` when the path and the query do not read as a URL of `U`, and
-/// `308` to the path the URL prints when the path is another spelling of it. The query is left
-/// as the request wrote it.
+/// the library answers: `404` when the path and the query do not read as a URL of `U`, `414`
+/// when that URL prints more than `http` holds in a path and query, and `308` to the path the
+/// URL prints when the path is another spelling of it. The query is left as the request wrote
+/// it.
 fn url_or_answer_before_the_controller<U: Get>(request: &Parts) -> ControlFlow<Response, U> {
     let path = request.uri.path();
     let query = request.uri.query();
     let Some(url) = U::from_path_and_query(path, query) else {
         return ControlFlow::Break(StatusCode::NOT_FOUND.into_response());
     };
-    if url.prints_its_path_as(path) {
+    let Some(path_and_query_the_url_prints) = path_and_query_http_holds(&url) else {
+        return ControlFlow::Break(StatusCode::URI_TOO_LONG.into_response());
+    };
+    let path_the_url_prints = path_and_query_the_url_prints.path();
+    if path_the_url_prints == path {
         return ControlFlow::Continue(url);
     }
-    let mut path_the_url_prints_and_query_of_the_request = printed_path(&url);
+    let mut path_the_url_prints_and_query_of_the_request = path_the_url_prints.to_owned();
     if let Some(query) = query {
         path_the_url_prints_and_query_of_the_request.push('?');
         path_the_url_prints_and_query_of_the_request.push_str(query);

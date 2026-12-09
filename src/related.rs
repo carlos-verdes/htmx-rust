@@ -75,8 +75,8 @@ use crate::Relation;
 /// assert_eq!(Specialty.get_related_url(Relation::UP), None);
 /// ```
 pub trait Related {
-    /// The URL that is `relation` to what gives it, when it has that relation and its state
-    /// allows one.
+    /// The URL that is `relation` to what gives it, made from its URL type, when it has that
+    /// relation and its state allows one.
     fn get_related_url(&self, relation: Relation) -> Option<PathAndQuery> {
         let _ = relation;
         None
