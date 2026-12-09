@@ -50,9 +50,10 @@ where
     /// GET at a URL of `U` is answered by the controller and the presenter of `U`, with what
     /// their view draws.
     ///
-    /// When what the use case returned gives an `up`, that view is drawn inside the view at
-    /// that URL by [`drawing_views_inside_one_another`](crate::drawing_views_inside_one_another),
-    /// which the app puts around its router. Without it, what gives an `up` is answered `500`.
+    /// If the use case's result gives an `up`, that view is drawn inside the view at the `up`
+    /// URL. [`drawing_views_inside_one_another`](crate::drawing_views_inside_one_another), which
+    /// the app puts around its router, does this; without it, a result that gives an `up` is
+    /// answered `500`.
     ///
     /// Which route answers a request that two could is axum's to say, not the library's.
     #[track_caller]

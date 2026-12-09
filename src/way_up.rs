@@ -6,7 +6,10 @@ use axum::{
     extract::Request,
     http::{
         Extensions, HeaderMap, HeaderName, StatusCode, Uri,
-        header::{CONTENT_ENCODING, CONTENT_LANGUAGE, CONTENT_LENGTH, CONTENT_TYPE},
+        header::{
+            CONTENT_ENCODING, CONTENT_LANGUAGE, CONTENT_LENGTH, CONTENT_TYPE, ETAG, LAST_MODIFIED,
+            VARY,
+        },
         request::Parts,
     },
     middleware::{self, Next},
@@ -30,8 +33,8 @@ pub const MOST_VIEWS_ONE_INSIDE_ANOTHER: usize = 16;
 /// layer made other than `200`. axum's `OriginalUri` stays the URL the client requested.
 ///
 /// The client receives the headers of the answer to the URL it requested, but for those that
-/// describe the body (`Content-Type`, `Content-Encoding`, `Content-Language`,
-/// `Content-Length`), which come with the document.
+/// describe the body (`Content-Type`, `Content-Encoding`, `Content-Language`, `Content-Length`,
+/// `ETag`, `Last-Modified`), which come with the document, and with the `Vary` of both.
 ///
 /// ```
 /// use axum::Router;
@@ -58,11 +61,13 @@ struct ViewsOnTheWayUpAreDrawn;
 #[derive(Clone)]
 struct DrawnByAViewWithNoUp;
 
-const HEADERS_THAT_DESCRIBE_THE_BODY: [HeaderName; 4] = [
+const HEADERS_THAT_DESCRIBE_THE_BODY: [HeaderName; 6] = [
     CONTENT_TYPE,
     CONTENT_ENCODING,
     CONTENT_LANGUAGE,
     CONTENT_LENGTH,
+    ETAG,
+    LAST_MODIFIED,
 ];
 
 /// In the extensions of an answer: what a view drew, to be drawn in the outlet of the view at
@@ -104,17 +109,27 @@ async fn answer_inside_the_views_on_the_way_up(mut request: Request, app: Next) 
 }
 
 /// `answer` with `headers_answered_to_the_url_requested` when it is the document, keeping its
-/// own headers that describe the body. As it is when no view drew it.
+/// own headers that describe the body and adding its `Vary`. As it is when no view drew it or
+/// a layer made it other than `200`.
 fn with_the_headers_answered_to_the_url_requested(
     mut answer: Response,
     mut headers_answered_to_the_url_requested: HeaderMap,
 ) -> Response {
-    if answer
+    let is_the_document = answer
         .extensions_mut()
         .remove::<DrawnByAViewWithNoUp>()
-        .is_none()
-    {
+        .is_some();
+    if !is_the_document || answer.status() != StatusCode::OK {
         return answer;
+    }
+    for varies_by in answer.headers().get_all(VARY) {
+        let is_already_said = headers_answered_to_the_url_requested
+            .get_all(VARY)
+            .iter()
+            .any(|said| said == varies_by);
+        if !is_already_said {
+            headers_answered_to_the_url_requested.append(VARY, varies_by.clone());
+        }
     }
     for describes_the_body in HEADERS_THAT_DESCRIBE_THE_BODY {
         headers_answered_to_the_url_requested.remove(&describes_the_body);

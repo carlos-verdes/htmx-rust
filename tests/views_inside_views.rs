@@ -6,7 +6,7 @@ use axum::{
     extract::{self, OriginalUri},
     http::{
         HeaderValue, Request, StatusCode,
-        header::{CACHE_CONTROL, CONTENT_TYPE, LOCATION},
+        header::{CACHE_CONTROL, CONTENT_TYPE, ETAG, LOCATION, VARY},
         request::Parts,
     },
     middleware::{self, Next},
@@ -774,22 +774,24 @@ async fn say_where_it_answered_and_keep_only_an_appointment_out_of_caches(
 ) -> Response {
     let path = request.uri().path().to_owned();
     let mut answer = route.run(request).await;
-    let cache_control = if path.contains("appointments") {
-        "no-store"
+    let (cache_control, varies_by) = if path.contains("appointments") {
+        ("no-store", "cookie")
     } else {
-        "public"
+        ("public", "accept-encoding")
     };
-    answer
-        .headers_mut()
-        .insert(CACHE_CONTROL, HeaderValue::from_static(cache_control));
+    let headers = answer.headers_mut();
+    headers.insert(CACHE_CONTROL, HeaderValue::from_static(cache_control));
+    headers.insert(VARY, HeaderValue::from_static(varies_by));
     if let Ok(answered_at) = HeaderValue::from_str(&path) {
-        answer.headers_mut().insert(ANSWERED_AT, answered_at);
+        headers.insert(ETAG, answered_at.clone());
+        headers.insert(ANSWERED_AT, answered_at);
     }
     answer
 }
 
 #[tokio::test]
-async fn the_client_receives_the_document_with_the_headers_answered_to_the_url_it_requested() {
+async fn the_client_receives_the_document_with_the_headers_answered_to_the_url_it_requested_but_for_those_of_the_body()
+ {
     let app = drawing_views_inside_one_another(
         routes_of_every_url_type()
             .router()
@@ -819,8 +821,44 @@ async fn the_client_receives_the_document_with_the_headers_answered_to_the_url_i
         headers_of(CONTENT_TYPE.as_str()),
         ["text/html; charset=utf-8"]
     );
+    assert_eq!(headers_of(ETAG.as_str()), ["/"]);
+    assert_eq!(headers_of(VARY.as_str()), ["cookie", "accept-encoding"]);
     let body = to_bytes(answer.into_body(), usize::MAX).await.unwrap();
     assert_eq!(body, APPOINTMENT_3_INSIDE_DOCTOR_7_INSIDE_THE_HOME);
+}
+
+async fn lead_away_from_the_home_once_its_route_answered(
+    request: extract::Request,
+    route: Next,
+) -> Response {
+    let is_for_the_home = request.uri().path() == "/";
+    let mut answer = route.run(request).await;
+    if is_for_the_home {
+        *answer.status_mut() = StatusCode::SEE_OTHER;
+        answer
+            .headers_mut()
+            .insert(LOCATION, HeaderValue::from_static("/sign-in"));
+    }
+    answer
+}
+
+#[tokio::test]
+async fn an_answer_a_layer_made_other_than_200_at_the_outermost_up_is_what_the_client_receives() {
+    let app = drawing_views_inside_one_another(
+        routes_of_every_url_type()
+            .router()
+            .unwrap()
+            .layer(middleware::from_fn(
+                lead_away_from_the_home_once_its_route_answered,
+            ))
+            .with_state(Clinic::new()),
+    );
+
+    let request = Request::get("/doctors/7").body(Body::empty()).unwrap();
+    let answer = app.oneshot(request).await.unwrap();
+
+    assert_eq!(answer.status(), StatusCode::SEE_OTHER);
+    assert_eq!(answer.headers().get(LOCATION).unwrap(), "/sign-in");
 }
 
 async fn refuse_an_appointment_once_its_route_answered(
