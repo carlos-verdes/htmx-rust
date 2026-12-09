@@ -105,7 +105,10 @@ impl View for AppointmentsFoundView {
     }
 
     fn draw(&self, _outlet: &Outlet) -> Html {
-        Html::trusted(format!("<p>{}</p>", self.0.canonical_url().display()))
+        Html::trusted(format!(
+            "<p>{}</p>",
+            self.0.canonical_url().path_and_query()
+        ))
     }
 }
 
@@ -329,7 +332,10 @@ impl View for AppointmentsOfADayView {
     }
 
     fn draw(&self, _outlet: &Outlet) -> Html {
-        Html::trusted(format!("<p>{}</p>", self.0.canonical_url().display()))
+        Html::trusted(format!(
+            "<p>{}</p>",
+            self.0.canonical_url().path_and_query()
+        ))
     }
 }
 

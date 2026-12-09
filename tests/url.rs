@@ -1,6 +1,4 @@
-use std::fmt::Display;
-
-use htmx_rust::{ResourceUrl, ResourceUrlAsText, UrlParameter, UrlPattern};
+use htmx_rust::{ResourceUrl, ResourceUrlAsText, UrlParameter, UrlParameterText, UrlPattern};
 use proptest::prelude::*;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -11,8 +9,8 @@ impl UrlParameter for DoctorUrn {
         segment.parse().ok().map(Self)
     }
 
-    fn url_text(&self) -> impl Display {
-        self.0
+    fn url_text(&self) -> UrlParameterText<'_> {
+        self.0.into()
     }
 }
 
@@ -24,8 +22,8 @@ impl UrlParameter for AppointmentUrn {
         Some(Self(segment.to_owned()))
     }
 
-    fn url_text(&self) -> impl Display {
-        &self.0
+    fn url_text(&self) -> UrlParameterText<'_> {
+        self.0.as_str().into()
     }
 }
 
@@ -86,14 +84,14 @@ fn doctor_appointment_url(doctor: u64, appointment: &str) -> DoctorAppointmentUr
 
 #[test]
 fn the_url_of_the_root_prints_a_slash() {
-    assert_eq!(HomeUrl.display().to_string(), "/");
+    assert_eq!(HomeUrl.path_and_query().to_string(), "/");
 }
 
 #[test]
 fn a_url_prints_its_segments_in_order_with_each_parameter_in_its_place() {
-    assert_eq!(DoctorsUrl.display().to_string(), "/doctors");
+    assert_eq!(DoctorsUrl.path_and_query().to_string(), "/doctors");
     assert_eq!(
-        doctor_appointment_url(7, "3").display().to_string(),
+        doctor_appointment_url(7, "3").path_and_query().to_string(),
         "/doctors/7/appointments/3"
     );
 }
@@ -180,7 +178,9 @@ fn a_path_with_a_parameter_no_link_can_hold_reads_as_no_url() {
 #[test]
 fn a_parameter_that_is_empty_or_dots_prints_a_segment_that_reads_as_no_url() {
     for appointment in ["", ".", ".."] {
-        let printed = doctor_appointment_url(7, appointment).display().to_string();
+        let printed = doctor_appointment_url(7, appointment)
+            .path_and_query()
+            .to_string();
 
         assert_eq!(printed, "/doctors/7/appointments/%FF", "{appointment:?}");
         assert_eq!(DoctorAppointmentUrl::from_path(&printed), None);
@@ -191,65 +191,12 @@ fn a_parameter_that_is_empty_or_dots_prints_a_segment_that_reads_as_no_url() {
 fn a_parameter_with_dots_and_more_prints_its_dots() {
     for appointment in ["...", ".3", "..3", "3.", "3..", "._."] {
         assert_eq!(
-            doctor_appointment_url(7, appointment).display().to_string(),
+            doctor_appointment_url(7, appointment)
+                .path_and_query()
+                .to_string(),
             format!("/doctors/7/appointments/{appointment}")
         );
     }
-}
-
-#[test]
-fn a_parameter_that_gives_its_dots_one_at_a_time_prints_as_one_that_gives_them_at_once() {
-    struct EachCharacterAlone<'text>(&'text str);
-
-    impl Display for EachCharacterAlone<'_> {
-        fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-            self.0
-                .chars()
-                .try_for_each(|character| write!(formatter, "{character}"))
-        }
-    }
-
-    #[derive(Debug, PartialEq)]
-    struct PrescriptionName(String);
-
-    impl UrlParameter for PrescriptionName {
-        fn from_url_text(segment: &str) -> Option<Self> {
-            Some(Self(segment.to_owned()))
-        }
-
-        fn url_text(&self) -> impl Display {
-            EachCharacterAlone(&self.0)
-        }
-    }
-
-    struct PrescriptionNameUrl(PrescriptionName);
-
-    impl ResourceUrl for PrescriptionNameUrl {
-        type Parameters = (PrescriptionName,);
-
-        const URL_PATTERN: UrlPattern<Self::Parameters> =
-            UrlPattern::ROOT.parameter::<PrescriptionName>();
-
-        fn from_parameters((prescription_name,): Self::Parameters) -> Self {
-            Self(prescription_name)
-        }
-
-        fn parameters(&self) -> (&PrescriptionName,) {
-            (&self.0,)
-        }
-    }
-
-    let printed = |name: &str| {
-        PrescriptionNameUrl(PrescriptionName(name.to_owned()))
-            .display()
-            .to_string()
-    };
-
-    assert_eq!(printed(""), "/%FF");
-    assert_eq!(printed("."), "/%FF");
-    assert_eq!(printed(".."), "/%FF");
-    assert_eq!(printed("..."), "/...");
-    assert_eq!(printed("..3 a"), "/..3%20a");
 }
 
 #[test]
@@ -257,7 +204,7 @@ fn a_parameter_is_escaped_when_printed_and_unescaped_when_read() {
     let url = doctor_appointment_url(7, "a/b c%é");
 
     assert_eq!(
-        url.display().to_string(),
+        url.path_and_query().to_string(),
         "/doctors/7/appointments/a%2Fb%20c%25%C3%A9"
     );
     assert_eq!(
@@ -283,7 +230,10 @@ fn a_text_segment_is_escaped_as_a_parameter_is() {
         fn parameters(&self) {}
     }
 
-    assert_eq!(OpeningHoursUrl.display().to_string(), "/opening%20hours");
+    assert_eq!(
+        OpeningHoursUrl.path_and_query().to_string(),
+        "/opening%20hours"
+    );
     assert_eq!(
         OpeningHoursUrl::from_path("/opening%20hours"),
         Some(OpeningHoursUrl)
@@ -295,7 +245,7 @@ fn a_parameter_of_only_spaces_is_printed_escaped_and_read_back() {
     let url = doctor_appointment_url(7, "   ");
 
     assert_eq!(
-        url.display().to_string(),
+        url.path_and_query().to_string(),
         "/doctors/7/appointments/%20%20%20"
     );
     assert_eq!(
@@ -308,7 +258,7 @@ fn a_parameter_of_only_spaces_is_printed_escaped_and_read_back() {
 fn a_urn_keeps_its_colons_and_its_at_sign_in_a_segment() {
     assert_eq!(
         doctor_appointment_url(7, "3@doctor:7")
-            .display()
+            .path_and_query()
             .to_string(),
         "/doctors/7/appointments/3@doctor:7"
     );
@@ -320,7 +270,7 @@ fn another_spelling_of_a_parameter_reads_as_the_url_that_prints_the_first_one() 
 
     assert_eq!(url, Some(doctor_appointment_url(7, "3")));
     assert_eq!(
-        url.map(|url| url.display().to_string()),
+        url.map(|url| url.path_and_query().to_string()),
         Some("/doctors/7/appointments/3".to_owned())
     );
 }
@@ -355,7 +305,7 @@ proptest! {
     ) {
         let url = doctor_appointment_url(doctor, &appointment);
 
-        let read_back = DoctorAppointmentUrl::from_path(&url.display().to_string());
+        let read_back = DoctorAppointmentUrl::from_path(&url.path_and_query().to_string());
 
         if matches!(appointment.as_str(), "" | "." | "..") {
             prop_assert_eq!(read_back, None);
@@ -373,7 +323,7 @@ proptest! {
     ) {
         let url = PrescriptionUrl { clinic, doctor, appointment, prescription };
 
-        let printed = url.display().to_string();
+        let printed = url.path_and_query().to_string();
 
         prop_assert_eq!(PrescriptionUrl::from_path(&printed), Some(url));
     }
@@ -386,7 +336,7 @@ proptest! {
         let path = format!("/doctors/{doctor}/appointments/{appointment}");
 
         if let Some(url) = DoctorAppointmentUrl::from_path(&path) {
-            let printed = url.display().to_string();
+            let printed = url.path_and_query().to_string();
 
             prop_assert_eq!(DoctorAppointmentUrl::from_path(&printed), Some(url), "{}", printed);
         }
@@ -394,7 +344,7 @@ proptest! {
 
     #[test]
     fn a_parameter_never_adds_a_segment(appointment in a_text_of_a_parameter()) {
-        let printed = doctor_appointment_url(7, &appointment).display().to_string();
+        let printed = doctor_appointment_url(7, &appointment).path_and_query().to_string();
 
         prop_assert_eq!(
             printed.matches('/').count(),
@@ -408,7 +358,7 @@ proptest! {
     fn a_parameter_prints_only_characters_a_path_can_hold(
         appointment in a_text_of_a_parameter(),
     ) {
-        let printed = doctor_appointment_url(7, &appointment).display().to_string();
+        let printed = doctor_appointment_url(7, &appointment).path_and_query().to_string();
 
         prop_assert!(
             printed.chars().all(|character| character.is_ascii_alphanumeric()
@@ -454,7 +404,7 @@ proptest! {
         text_added in ".{0,3}",
     ) {
         let url = doctor_appointment_url(doctor, &appointment);
-        let printed = url.display().to_string();
+        let printed = url.path_and_query().to_string();
         let printed_cut_short = printed.chars().take(characters_kept).collect::<String>();
         let printed_and_more = format!("{printed}{text_added}");
 
@@ -521,7 +471,7 @@ fn each_of_four_parameters_is_printed_and_read_at_its_own_place() {
     };
 
     assert_eq!(
-        url.display().to_string(),
+        url.path_and_query().to_string(),
         "/clinics/1/doctors/2/appointments/3/prescriptions/4"
     );
     assert_eq!(

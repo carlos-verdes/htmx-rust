@@ -1,4 +1,6 @@
-use crate::{Relation, UntypedUrl};
+use axum::http::uri::PathAndQuery;
+
+use crate::Relation;
 
 /// What a use case returned, a resource or an error, or any part of it gives its related URLs:
 /// the next page of what a search found, the doctor of an appointment, the doctors of each
@@ -6,7 +8,7 @@ use crate::{Relation, UntypedUrl};
 /// the state allows it.
 ///
 /// ```
-/// use htmx_rust::{Related, Relation, ResourceUrl, UntypedUrl, UrlPattern};
+/// use htmx_rust::{PathAndQuery, Related, Relation, ResourceUrl, ResourceUrlAsText, UrlPattern};
 ///
 /// pub struct DoctorUrl { doctor: u64 }
 ///
@@ -43,12 +45,12 @@ use crate::{Relation, UntypedUrl};
 /// pub struct DoctorAppointment { doctor: u64, next_of_its_doctor: Option<u64> }
 ///
 /// impl Related for DoctorAppointment {
-///     fn get_related_url(&self, relation: Relation) -> Option<UntypedUrl> {
+///     fn get_related_url(&self, relation: Relation) -> Option<PathAndQuery> {
 ///         match relation {
-///             Relation::UP => Some(DoctorUrl { doctor: self.doctor }.into()),
+///             Relation::UP => Some(DoctorUrl { doctor: self.doctor }.path_and_query()),
 ///             Relation::NEXT => self
 ///                 .next_of_its_doctor
-///                 .map(|appointment| AppointmentUrl { appointment }.into()),
+///                 .map(|appointment| AppointmentUrl { appointment }.path_and_query()),
 ///             _ => None,
 ///         }
 ///     }
@@ -57,7 +59,7 @@ use crate::{Relation, UntypedUrl};
 /// let last_appointment_of_doctor_7 = DoctorAppointment { doctor: 7, next_of_its_doctor: None };
 ///
 /// let up = last_appointment_of_doctor_7.get_related_url(Relation::UP);
-/// assert_eq!(up.map(|doctor_url| doctor_url.to_string()).as_deref(), Some("/doctors/7"));
+/// assert_eq!(up, Some(PathAndQuery::from_static("/doctors/7")));
 /// assert_eq!(last_appointment_of_doctor_7.get_related_url(Relation::NEXT), None);
 /// ```
 ///
@@ -75,7 +77,7 @@ use crate::{Relation, UntypedUrl};
 pub trait Related {
     /// The URL that is `relation` to what gives it, when it has that relation and its state
     /// allows one.
-    fn get_related_url(&self, relation: Relation) -> Option<UntypedUrl> {
+    fn get_related_url(&self, relation: Relation) -> Option<PathAndQuery> {
         let _ = relation;
         None
     }

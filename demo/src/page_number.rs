@@ -3,7 +3,7 @@ use std::{
     num::NonZeroU64,
 };
 
-use htmx_rust::UrlParameter;
+use htmx_rust::{UrlParameter, UrlParameterText};
 
 /// Which page of what a search found: the first is `1`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -30,8 +30,8 @@ impl UrlParameter for PageNumber {
         NonZeroU64::from_url_text(text).map(Self)
     }
 
-    fn url_text(&self) -> impl Display {
-        self
+    fn url_text(&self) -> UrlParameterText<'_> {
+        self.0.into()
     }
 }
 

@@ -17,13 +17,14 @@ mod view;
 mod way_up;
 
 pub use answer::Answer;
+pub use axum::http::uri::PathAndQuery;
 pub use get::Get;
 pub use html::Html;
 pub use related::Related;
 pub use relation::Relation;
 pub use resource::Resource;
-pub use url::{ResourceUrl, ResourceUrlAsText, UntypedUrl, UrlThatPrintsNoUri};
-pub use url_parameter::{UrlParameter, UrlParameterOrOptionOfOne, UrlParameters};
+pub use url::{ResourceUrl, ResourceUrlAsText};
+pub use url_parameter::{UrlParameter, UrlParameterOrOptionOfOne, UrlParameterText, UrlParameters};
 pub use url_pattern::UrlPattern;
 pub use url_routes::{UrlRoutes, UrlRoutesAtOnePlace};
 pub use view::{Outlet, View};

@@ -76,12 +76,14 @@ fn doctor_appointments_of_a_day_url(
 #[test]
 fn a_url_prints_its_query_after_its_path_in_the_order_its_parameters_are_added() {
     assert_eq!(
-        doctors_url(Some("smith"), Some(2)).display().to_string(),
+        doctors_url(Some("smith"), Some(2))
+            .path_and_query()
+            .to_string(),
         "/doctors?name=smith&page=2"
     );
     assert_eq!(
         doctor_appointments_of_a_day_url(7, "monday", Some(2))
-            .display()
+            .path_and_query()
             .to_string(),
         "/doctors/7/appointments?day=monday&page=2"
     );
@@ -89,13 +91,18 @@ fn a_url_prints_its_query_after_its_path_in_the_order_its_parameters_are_added()
 
 #[test]
 fn a_url_prints_nothing_for_a_parameter_it_leaves_out() {
-    assert_eq!(doctors_url(None, None).display().to_string(), "/doctors");
     assert_eq!(
-        doctors_url(None, Some(2)).display().to_string(),
+        doctors_url(None, None).path_and_query().to_string(),
+        "/doctors"
+    );
+    assert_eq!(
+        doctors_url(None, Some(2)).path_and_query().to_string(),
         "/doctors?page=2"
     );
     assert_eq!(
-        doctors_url(Some("smith"), None).display().to_string(),
+        doctors_url(Some("smith"), None)
+            .path_and_query()
+            .to_string(),
         "/doctors?name=smith"
     );
 }
@@ -104,7 +111,7 @@ fn a_url_prints_nothing_for_a_parameter_it_leaves_out() {
 fn a_url_prints_its_query_as_a_form_sends_it() {
     assert_eq!(
         doctors_url(Some("John Smith & Sons/é=?+~*-._"), None)
-            .display()
+            .path_and_query()
             .to_string(),
         "/doctors?name=John+Smith+%26+Sons%2F%C3%A9%3D%3F%2B%7E*-._"
     );
@@ -114,7 +121,7 @@ fn a_url_prints_its_query_as_a_form_sends_it() {
 fn a_url_prints_a_parameter_every_url_writes_even_when_its_text_is_empty() {
     assert_eq!(
         doctor_appointments_of_a_day_url(7, "", None)
-            .display()
+            .path_and_query()
             .to_string(),
         "/doctors/7/appointments?day="
     );
@@ -293,7 +300,7 @@ impl ResourceUrl for HomeUrl {
 fn a_url_with_no_segment_reads_the_query_it_prints() {
     let second_page = HomeUrl { page: Some(2) };
 
-    assert_eq!(second_page.display().to_string(), "/?page=2");
+    assert_eq!(second_page.path_and_query().to_string(), "/?page=2");
     assert_eq!(
         HomeUrl::from_path_and_query("/", Some("page=2")),
         Some(second_page)
@@ -302,6 +309,57 @@ fn a_url_with_no_segment_reads_the_query_it_prints() {
     assert_eq!(
         HomeUrl::from_path_and_query("/doctors", Some("page=2")),
         None
+    );
+}
+
+#[derive(Debug, PartialEq)]
+struct AppointmentsOfAPatientInAYearUrl {
+    patient: String,
+    year: u64,
+    reason: Option<String>,
+    page: Option<u64>,
+}
+
+impl ResourceUrl for AppointmentsOfAPatientInAYearUrl {
+    type Parameters = (String, u64, Option<String>, Option<u64>);
+
+    const URL_PATTERN: UrlPattern<Self::Parameters> = UrlPattern::ROOT
+        .segment("patients")
+        .parameter::<String>()
+        .segment("appointments")
+        .parameter::<u64>()
+        .query_parameter::<Option<String>>("reason")
+        .query_parameter::<Option<u64>>("page");
+
+    fn from_parameters((patient, year, reason, page): Self::Parameters) -> Self {
+        Self {
+            patient,
+            year,
+            reason,
+            page,
+        }
+    }
+
+    fn parameters(&self) -> (&String, &u64, &Option<String>, &Option<u64>) {
+        (&self.patient, &self.year, &self.reason, &self.page)
+    }
+}
+
+fn a_text_a_segment_reads_back() -> impl Strategy<Value = String> {
+    any::<String>().prop_filter("a segment that is empty or dots reads as no URL", |text| {
+        !["", ".", ".."].contains(&text.as_str())
+    })
+}
+
+const MOST_BYTES_HTTP_HOLDS_IN_A_PATH_AND_QUERY: usize = 65_534;
+
+#[test]
+fn a_url_that_prints_more_than_http_holds_in_a_path_and_query_gives_the_root() {
+    let name_as_long_as_http_holds = "a".repeat(MOST_BYTES_HTTP_HOLDS_IN_A_PATH_AND_QUERY);
+
+    assert_eq!(
+        doctors_url(Some(&name_as_long_as_http_holds), None).path_and_query(),
+        "/"
     );
 }
 
@@ -327,7 +385,7 @@ proptest! {
         any_order in Just([0_usize, 1, 2]).prop_shuffle(),
     ) {
         let url = DoctorAppointmentsOfADayUrl { day, doctor, page: Some(page) };
-        let printed = url.display().to_string();
+        let printed = url.path_and_query().to_string();
         let (path, printed_query) = printed.split_once('?').unwrap_or((&printed, ""));
         let written_parameters = printed_query
             .split('&')
@@ -346,20 +404,27 @@ proptest! {
     }
 
     #[test]
-    fn a_url_reads_what_it_prints(name in a_name_a_url_reads_back(), page in any::<Option<u64>>()) {
-        let url = DoctorsUrl { name, page };
-        let printed = url.display().to_string();
-        let (path, query) = match printed.split_once('?') {
-            Some((path, query)) => (path, Some(query)),
-            None => (printed.as_str(), None),
-        };
+    fn the_path_and_query_of_a_url_read_back_as_that_url_whatever_its_parameters(
+        patient in a_text_a_segment_reads_back(),
+        year in any::<u64>(),
+        reason in a_name_a_url_reads_back(),
+        page in any::<Option<u64>>(),
+    ) {
+        let url = AppointmentsOfAPatientInAYearUrl { patient, year, reason, page };
+        let path_and_query = url.path_and_query();
 
-        prop_assert_eq!(DoctorsUrl::from_path_and_query(path, query), Some(url));
+        prop_assert_eq!(
+            AppointmentsOfAPatientInAYearUrl::from_path_and_query(
+                path_and_query.path(),
+                path_and_query.query()
+            ),
+            Some(url)
+        );
     }
 
     #[test]
     fn a_query_prints_only_the_characters_a_form_sends(name in any::<String>()) {
-        let printed = doctors_url(Some(&name), Some(2)).display().to_string();
+        let printed = doctors_url(Some(&name), Some(2)).path_and_query().to_string();
         let query = printed.strip_prefix("/doctors?name=").and_then(|rest| rest.strip_suffix("&page=2"));
 
         prop_assert!(
@@ -379,7 +444,7 @@ proptest! {
         query_after in a_query_that_names_no_parameter_of_the_doctors(),
     ) {
         let url = DoctorsUrl { name, page };
-        let printed = url.display().to_string();
+        let printed = url.path_and_query().to_string();
         let own_query = printed.split_once('?').map_or("", |(_, query)| query);
         let query = format!("{query_before}&{own_query}&{query_after}");
 

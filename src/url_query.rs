@@ -1,13 +1,10 @@
-use std::{
-    borrow::Cow,
-    fmt::{self, Display, Write},
-};
+use std::borrow::Cow;
 
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
 
 use crate::{
     const_list::ConstList,
-    url_parameter::{PositionAmongTheParameters, PrintsAParameter, TextWritten},
+    url_parameter::{PositionAmongTheParameters, PrintsAParameter, TextWritten, UrlParameterText},
 };
 
 /// The query parameters of a pattern that has at least one, in the order they are added.
@@ -63,13 +60,13 @@ const SPACE_AS_A_FORM_SENDS_IT: &str = "+";
 
 /// The query of a URL while it is printed: `?` goes before its first parameter and `&` before
 /// each of the others, so a URL that prints no parameter prints no query.
-pub(crate) struct PrintedQuery<'formatter, 'buffer> {
-    output: &'formatter mut fmt::Formatter<'buffer>,
+pub(crate) struct PrintedQuery<'printed> {
+    output: &'printed mut String,
     holds_a_parameter: bool,
 }
 
-impl<'formatter, 'buffer> PrintedQuery<'formatter, 'buffer> {
-    pub(crate) fn new(output: &'formatter mut fmt::Formatter<'buffer>) -> Self {
+impl<'printed> PrintedQuery<'printed> {
+    pub(crate) fn new(output: &'printed mut String) -> Self {
         Self {
             output,
             holds_a_parameter: false,
@@ -79,47 +76,43 @@ impl<'formatter, 'buffer> PrintedQuery<'formatter, 'buffer> {
     pub(crate) fn parameter<'query>(
         &'query mut self,
         name: &'static str,
-    ) -> PrintedQueryParameter<'query, 'formatter, 'buffer> {
+    ) -> PrintedQueryParameter<'query, 'printed> {
         PrintedQueryParameter { query: self, name }
     }
 }
 
 /// Writes one parameter of a query as a form sends it, or nothing when the parameter has no
 /// text.
-pub(crate) struct PrintedQueryParameter<'query, 'formatter, 'buffer> {
-    query: &'query mut PrintedQuery<'formatter, 'buffer>,
+pub(crate) struct PrintedQueryParameter<'query, 'printed> {
+    query: &'query mut PrintedQuery<'printed>,
     name: &'static str,
 }
 
-impl PrintsAParameter for PrintedQueryParameter<'_, '_, '_> {
-    fn print(self, text: Option<impl Display>) -> fmt::Result {
+impl PrintsAParameter for PrintedQueryParameter<'_, '_> {
+    fn print(self, text: Option<UrlParameterText<'_>>) {
         let Some(text) = text else {
-            return Ok(());
+            return;
         };
         let PrintedQuery {
             output,
             holds_a_parameter,
         } = self.query;
-        output.write_char(if *holds_a_parameter { '&' } else { '?' })?;
+        output.push(if *holds_a_parameter { '&' } else { '?' });
         *holds_a_parameter = true;
-        EscapedAsAFormSendsIt(output).write_str(self.name)?;
-        output.write_char('=')?;
-        write!(EscapedAsAFormSendsIt(output), "{text}")
+        output.extend(escaped_as_a_form_sends_it(self.name));
+        output.push('=');
+        output.extend(escaped_as_a_form_sends_it(text.as_str()));
     }
 }
 
-struct EscapedAsAFormSendsIt<'formatter, 'buffer>(&'formatter mut fmt::Formatter<'buffer>);
-
-impl Write for EscapedAsAFormSendsIt<'_, '_> {
-    fn write_str(&mut self, text: &str) -> fmt::Result {
-        utf8_percent_encode(text, NOT_SENT_AS_IT_IS_BY_A_FORM).try_for_each(|escaped| {
-            self.0.write_str(if escaped == ESCAPED_SPACE {
-                SPACE_AS_A_FORM_SENDS_IT
-            } else {
-                escaped
-            })
-        })
-    }
+fn escaped_as_a_form_sends_it(text: &str) -> impl Iterator<Item = &str> {
+    utf8_percent_encode(text, NOT_SENT_AS_IT_IS_BY_A_FORM).map(|escaped| {
+        if escaped == ESCAPED_SPACE {
+            SPACE_AS_A_FORM_SENDS_IT
+        } else {
+            escaped
+        }
+    })
 }
 
 #[cfg(test)]

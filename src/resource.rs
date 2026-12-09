@@ -35,7 +35,7 @@ use crate::{Related, ResourceUrl};
 /// }
 ///
 /// let appointment = Appointment { appointment: 3 };
-/// assert_eq!(appointment.canonical_url().display().to_string(), "/appointments/3");
+/// assert_eq!(appointment.canonical_url().path_and_query(), "/appointments/3");
 /// ```
 pub trait Resource: Related {
     type CanonicalUrl: ResourceUrl;

@@ -1,7 +1,7 @@
 use axum::http::request::Parts;
 use htmx_rust::{
-    Answer, Get, Html, Outlet, Related, Relation, Resource, ResourceUrl, ResourceUrlAsText,
-    UntypedUrl, UrlPattern, View,
+    Answer, Get, Html, Outlet, PathAndQuery, Related, Relation, Resource, ResourceUrl,
+    ResourceUrlAsText, UrlPattern, View,
 };
 use maud::html;
 
@@ -56,9 +56,9 @@ impl DoctorsUrl {
 }
 
 impl Related for Specialty {
-    fn get_related_url(&self, relation: Relation) -> Option<UntypedUrl> {
+    fn get_related_url(&self, relation: Relation) -> Option<PathAndQuery> {
         match relation {
-            self::DOCTORS => Some(DoctorsUrl::of_first_page_of(Some(*self)).into()),
+            self::DOCTORS => Some(DoctorsUrl::of_first_page_of(Some(*self)).path_and_query()),
             _ => None,
         }
     }
@@ -110,16 +110,16 @@ impl Resource for DoctorsFound {
 }
 
 impl DoctorsFound {
-    fn url_of_page(&self, page: PageNumber) -> UntypedUrl {
-        DoctorsUrl::of(self.searched.on_page(page)).into()
+    fn url_of_page(&self, page: PageNumber) -> PathAndQuery {
+        DoctorsUrl::of(self.searched.on_page(page)).path_and_query()
     }
 }
 
 impl Related for DoctorsFound {
-    fn get_related_url(&self, relation: Relation) -> Option<UntypedUrl> {
+    fn get_related_url(&self, relation: Relation) -> Option<PathAndQuery> {
         let page = self.searched.page;
         match relation {
-            Relation::UP => Some(HomeUrl.into()),
+            Relation::UP => Some(HomeUrl.path_and_query()),
             Relation::NEXT if self.more_follow => page.next().map(|next| self.url_of_page(next)),
             Relation::PREVIOUS => page.previous().map(|previous| self.url_of_page(previous)),
             _ => None,
@@ -148,7 +148,7 @@ impl View for DoctorsFoundView {
             ul {
                 @for doctor in &found.doctors {
                     li {
-                        a href=(doctor.canonical_url().display()) { (doctor.name) }
+                        a href=(doctor.canonical_url().path_and_query()) { (doctor.name) }
                         ", " (doctor.specialty.name())
                     }
                 }

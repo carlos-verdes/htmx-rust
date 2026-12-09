@@ -1,10 +1,4 @@
-use std::{
-    any::type_name,
-    error::Error,
-    fmt::{self, Write},
-    ops::ControlFlow,
-    panic::Location,
-};
+use std::{any::type_name, error::Error, fmt, ops::ControlFlow, panic::Location};
 
 use axum::{
     Router,
@@ -15,7 +9,7 @@ use axum::{
 };
 
 use crate::{
-    Get, Related, Relation, ResourceUrlAsText, UrlParameters, url::path_text,
+    Get, Related, Relation, ResourceUrlAsText, UrlParameters, url::printed_path,
     url_pattern::UrlPatternTheCompilerAccepts, way_up::answer_drawn_by,
 };
 
@@ -116,30 +110,29 @@ where
 /// braces, so two paths that are the same but for the types of their parameters and for their
 /// query parameters are written the same.
 fn axum_path<Parameters>(pattern: &UrlPatternTheCompilerAccepts<Parameters>) -> String {
-    fmt::from_fn(|output| {
-        let mut parameters_of_segments_written_so_far = 0_usize;
-        pattern.write_path_with_each_parameter_written_by(output, &mut |_position, output| {
-            let place_among_the_parameters_of_segments = parameters_of_segments_written_so_far;
-            parameters_of_segments_written_so_far =
-                parameters_of_segments_written_so_far.saturating_add(1);
-            write!(output, "{{{place_among_the_parameters_of_segments}}}")
-        })
-    })
-    .to_string()
+    let mut path = String::new();
+    let mut parameters_of_segments_written_so_far = 0_usize;
+    pattern.write_path_with_each_parameter_written_by(&mut path, &mut |_position, path| {
+        path.push('{');
+        path.push_str(&parameters_of_segments_written_so_far.to_string());
+        path.push('}');
+        parameters_of_segments_written_so_far =
+            parameters_of_segments_written_so_far.saturating_add(1);
+    });
+    path
 }
 
 /// A path as an error shows it: the name of the type of each parameter between braces.
 fn path_with_the_type_of_each_parameter<Parameters: UrlParameters>(
     pattern: &UrlPatternTheCompilerAccepts<Parameters>,
 ) -> String {
-    fmt::from_fn(|output| {
-        pattern.write_path_with_each_parameter_written_by(output, &mut |position, output| {
-            output.write_char('{')?;
-            Parameters::write_type_name_of_parameter_at(position, output)?;
-            output.write_char('}')
-        })
-    })
-    .to_string()
+    let mut path = String::new();
+    pattern.write_path_with_each_parameter_written_by(&mut path, &mut |position, path| {
+        path.push('{');
+        path.push_str(Parameters::type_name_of_parameter_at(position).unwrap_or_default());
+        path.push('}');
+    });
+    path
 }
 
 /// Answers GET at a path axum routed to `U` with what the controller and the presenter of `U`
@@ -157,30 +150,23 @@ async fn answer_get<U: Get>(State(state): State<U::State>, request: Request) -> 
 
 /// The URL of `U` the request asks for, when its path is the text that URL prints. Otherwise
 /// the library answers: `404` when the path and the query do not read as a URL of `U`, and
-/// `308` to the path the URL prints when the path is another spelling of it, or `500` when a
-/// parameter of that path fails to print. The query is left as the request wrote it.
+/// `308` to the path the URL prints when the path is another spelling of it. The query is left
+/// as the request wrote it.
 fn url_or_answer_before_the_controller<U: Get>(request: &Parts) -> ControlFlow<Response, U> {
     let path = request.uri.path();
     let query = request.uri.query();
     let Some(url) = U::from_path_and_query(path, query) else {
         return ControlFlow::Break(StatusCode::NOT_FOUND.into_response());
     };
-    if url.prints_its_path_as(path) {
+    let mut path_the_url_prints = printed_path(&url);
+    if path_the_url_prints == path {
         return ControlFlow::Continue(url);
     }
-    let mut printed_path_and_query_as_sent = String::new();
-    let printed = match query {
-        Some(query) => write!(
-            printed_path_and_query_as_sent,
-            "{}?{query}",
-            path_text(&url)
-        ),
-        None => write!(printed_path_and_query_as_sent, "{}", path_text(&url)),
-    };
-    ControlFlow::Break(match printed {
-        Ok(()) => Redirect::permanent(&printed_path_and_query_as_sent).into_response(),
-        Err(fmt::Error) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
-    })
+    if let Some(query) = query {
+        path_the_url_prints.push('?');
+        path_the_url_prints.push_str(query);
+    }
+    ControlFlow::Break(Redirect::permanent(&path_the_url_prints).into_response())
 }
 
 /// Two routes answer GET at one place, which axum refuses: their paths are the same but for
