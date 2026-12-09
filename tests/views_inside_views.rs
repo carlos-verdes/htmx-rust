@@ -4,7 +4,11 @@ use axum::{
     Router,
     body::{Body, to_bytes},
     extract::{self, OriginalUri},
-    http::{Request, StatusCode, header::LOCATION, request::Parts},
+    http::{
+        HeaderValue, Request, StatusCode,
+        header::{CACHE_CONTROL, CONTENT_TYPE, LOCATION},
+        request::Parts,
+    },
     middleware::{self, Next},
     response::{IntoResponse, Redirect, Response},
 };
@@ -760,6 +764,63 @@ async fn an_up_across_two_url_routes_is_drawn_and_a_layer_over_its_route_lets_it
             APPOINTMENT_3_INSIDE_DOCTOR_7_INSIDE_THE_HOME
         )
     );
+}
+
+const ANSWERED_AT: &str = "answered-at";
+
+async fn say_where_it_answered_and_keep_only_an_appointment_out_of_caches(
+    request: extract::Request,
+    route: Next,
+) -> Response {
+    let path = request.uri().path().to_owned();
+    let mut answer = route.run(request).await;
+    let cache_control = if path.contains("appointments") {
+        "no-store"
+    } else {
+        "public"
+    };
+    answer
+        .headers_mut()
+        .insert(CACHE_CONTROL, HeaderValue::from_static(cache_control));
+    if let Ok(answered_at) = HeaderValue::from_str(&path) {
+        answer.headers_mut().insert(ANSWERED_AT, answered_at);
+    }
+    answer
+}
+
+#[tokio::test]
+async fn the_client_receives_the_document_with_the_headers_answered_to_the_url_it_requested() {
+    let app = drawing_views_inside_one_another(
+        routes_of_every_url_type()
+            .router()
+            .unwrap()
+            .layer(middleware::from_fn(
+                say_where_it_answered_and_keep_only_an_appointment_out_of_caches,
+            ))
+            .with_state(Clinic::new()),
+    );
+
+    let request = Request::get("/doctors/7/appointments/3")
+        .body(Body::empty())
+        .unwrap();
+    let answer = app.oneshot(request).await.unwrap();
+
+    let headers_of = |name: &str| -> Vec<String> {
+        answer
+            .headers()
+            .get_all(name)
+            .iter()
+            .map(|value| value.to_str().unwrap().to_owned())
+            .collect()
+    };
+    assert_eq!(headers_of(CACHE_CONTROL.as_str()), ["no-store"]);
+    assert_eq!(headers_of(ANSWERED_AT), ["/doctors/7/appointments/3"]);
+    assert_eq!(
+        headers_of(CONTENT_TYPE.as_str()),
+        ["text/html; charset=utf-8"]
+    );
+    let body = to_bytes(answer.into_body(), usize::MAX).await.unwrap();
+    assert_eq!(body, APPOINTMENT_3_INSIDE_DOCTOR_7_INSIDE_THE_HOME);
 }
 
 async fn refuse_an_appointment_once_its_route_answered(

@@ -4,7 +4,11 @@ use axum::{
     Router,
     body::Body,
     extract::Request,
-    http::{Extensions, HeaderMap, StatusCode, Uri, request::Parts},
+    http::{
+        Extensions, HeaderMap, HeaderName, StatusCode, Uri,
+        header::{CONTENT_ENCODING, CONTENT_LANGUAGE, CONTENT_LENGTH, CONTENT_TYPE},
+        request::Parts,
+    },
     middleware::{self, Next},
     response::{self, IntoResponse, Response},
 };
@@ -25,6 +29,20 @@ pub const MOST_VIEWS_ONE_INSIDE_ANOTHER: usize = 16;
 /// or the `404` of a URL with no route, is what the client receives, and so is an answer a
 /// layer made other than `200`. axum's `OriginalUri` stays the URL the client requested.
 ///
+/// The client receives the headers of the answer to the URL it requested, but for those that
+/// describe the body (`Content-Type`, `Content-Encoding`, `Content-Language`,
+/// `Content-Length`), which come with the document.
+///
+/// ```
+/// use axum::Router;
+/// use htmx_rust::{UrlRoutes, drawing_views_inside_one_another};
+///
+/// # fn main() -> Result<(), htmx_rust::UrlRoutesAtOnePlace> {
+/// let app: Router = drawing_views_inside_one_another(UrlRoutes::new().router()?.with_state(()));
+/// # Ok(())
+/// # }
+/// ```
+///
 /// A layer added to what this returns runs once for a request, and not for an `up`.
 pub fn drawing_views_inside_one_another(app: Router) -> Router {
     Router::new()
@@ -35,6 +53,17 @@ pub fn drawing_views_inside_one_another(app: Router) -> Router {
 /// In the extensions of a request: the views on the way up of what answers it are drawn.
 #[derive(Clone)]
 struct ViewsOnTheWayUpAreDrawn;
+
+/// In the extensions of an answer: a view that gives no `up` drew it, so it is the document.
+#[derive(Clone)]
+struct DrawnByAViewWithNoUp;
+
+const HEADERS_THAT_DESCRIBE_THE_BODY: [HeaderName; 4] = [
+    CONTENT_TYPE,
+    CONTENT_ENCODING,
+    CONTENT_LANGUAGE,
+    CONTENT_LENGTH,
+];
 
 /// In the extensions of an answer: what a view drew, to be drawn in the outlet of the view at
 /// its `up`.
@@ -50,20 +79,52 @@ async fn answer_inside_the_views_on_the_way_up(mut request: Request, app: Next) 
     let headers = request.headers().clone();
     let extensions = request.extensions().clone();
     let mut answer = app.clone().run(request).await;
+    let headers_answered = answer.headers().clone();
     for _view_around in 1..MOST_VIEWS_ONE_INSIDE_ANOTHER {
         match request_of_the_up_or_answer_to_the_client(answer, &headers, &extensions) {
             ControlFlow::Continue(request_of_the_up) => {
                 answer = app.clone().run(request_of_the_up).await;
             }
-            ControlFlow::Break(answer_to_the_client) => return answer_to_the_client,
+            ControlFlow::Break(answer_to_the_client) => {
+                return with_the_headers_answered_to_the_url_requested(
+                    answer_to_the_client,
+                    headers_answered,
+                );
+            }
         }
     }
     match request_of_the_up_or_answer_to_the_client(answer, &headers, &extensions) {
         ControlFlow::Continue(_request_of_one_view_too_many) => {
             StatusCode::INTERNAL_SERVER_ERROR.into_response()
         }
-        ControlFlow::Break(answer_to_the_client) => answer_to_the_client,
+        ControlFlow::Break(answer_to_the_client) => {
+            with_the_headers_answered_to_the_url_requested(answer_to_the_client, headers_answered)
+        }
     }
+}
+
+/// `answer` with `headers_answered_to_the_url_requested` when it is the document, keeping its
+/// own headers that describe the body. As it is when no view drew it.
+fn with_the_headers_answered_to_the_url_requested(
+    mut answer: Response,
+    mut headers_answered_to_the_url_requested: HeaderMap,
+) -> Response {
+    if answer
+        .extensions_mut()
+        .remove::<DrawnByAViewWithNoUp>()
+        .is_none()
+    {
+        return answer;
+    }
+    for describes_the_body in HEADERS_THAT_DESCRIBE_THE_BODY {
+        headers_answered_to_the_url_requested.remove(&describes_the_body);
+        for of_the_document in answer.headers().get_all(&describes_the_body) {
+            headers_answered_to_the_url_requested
+                .append(describes_the_body.clone(), of_the_document.clone());
+        }
+    }
+    *answer.headers_mut() = headers_answered_to_the_url_requested;
+    answer
 }
 
 /// The GET that asks for the view at the `up` of what `answer` drew, with what it drew for the
@@ -121,7 +182,9 @@ pub(crate) fn answer_drawn_by(
         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
     }
     let Some(up_url) = up_url else {
-        return response::Html(String::from(html)).into_response();
+        let mut document = response::Html(String::from(html)).into_response();
+        document.extensions_mut().insert(DrawnByAViewWithNoUp);
+        return document;
     };
     if request
         .extensions
