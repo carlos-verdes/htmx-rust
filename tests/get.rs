@@ -11,8 +11,8 @@ use axum::{
     response::Response,
 };
 use htmx_rust::{
-    Answer, Get, Html, Related, Resource, ResourceUrl, ResourceUrlAsText, UrlPattern, UrlRoutes,
-    View,
+    Answer, Get, Html, Outlet, Related, Resource, ResourceUrl, ResourceUrlAsText, UrlPattern,
+    UrlRoutes, View,
 };
 use proptest::prelude::*;
 use support::UrnThatFailsToPrint;
@@ -63,7 +63,11 @@ impl Resource for Home {
 struct HomeView(Home);
 
 impl View for HomeView {
-    fn draw(&self) -> Html {
+    fn title(&self) -> String {
+        self.0.clinic.to_string()
+    }
+
+    fn draw(&self, _outlet: &Outlet) -> Html {
         Html::trusted(format!("<h1>{}</h1>", self.0.clinic))
     }
 }
@@ -151,7 +155,11 @@ impl Resource for Doctor {
 struct DoctorView(Doctor);
 
 impl View for DoctorView {
-    fn draw(&self) -> Html {
+    fn title(&self) -> String {
+        format!("Doctor {}", self.0.number)
+    }
+
+    fn draw(&self, _outlet: &Outlet) -> Html {
         Html::trusted(format!("<h1>Doctor {}</h1>", self.0.number))
     }
 }
@@ -217,7 +225,11 @@ a_url_type_with_no_parameter_at!(DoctorOnDutyUrl, UrlPattern::ROOT.segment("doct
 struct LinkToDoctorView(Doctor);
 
 impl View for LinkToDoctorView {
-    fn draw(&self) -> Html {
+    fn title(&self) -> String {
+        format!("Doctor {}", self.0.number)
+    }
+
+    fn draw(&self, _outlet: &Outlet) -> Html {
         Html::trusted(format!(
             "<a href=\"{}\">Doctor {}</a>",
             self.0.canonical_url().display(),

@@ -1,14 +1,13 @@
 use axum::http::request::Parts;
 use htmx_rust::{
-    Answer, Get, Html, Related, Relation, Resource, ResourceUrl, ResourceUrlAsText, UntypedUrl,
-    UrlPattern, View,
+    Answer, Get, Html, Outlet, Related, Relation, Resource, ResourceUrl, ResourceUrlAsText,
+    UntypedUrl, UrlPattern, View,
 };
-use maud::html;
+use maud::{DOCTYPE, Markup, html};
 
 use crate::{
     clinic::Clinic,
     doctors::{self, DOCTORS, DoctorsUrl},
-    document::document,
     specialty::Specialty,
 };
 
@@ -64,27 +63,54 @@ impl Related for Home {
 
 pub struct HomeView(Home);
 
+fn links_to_each_search_of(home: &Home) -> Markup {
+    html! {
+        nav aria-label="Doctors" {
+            ul {
+                @if let Some(all_doctors) = home.get_related_url(DOCTORS) {
+                    li { a href=(all_doctors) { "All doctors" } }
+                }
+                @for specialty in home.specialties {
+                    @if let Some(its_doctors) = specialty.get_related_url(DOCTORS) {
+                        li { a href=(its_doctors) { (specialty.name()) } }
+                    }
+                }
+            }
+        }
+    }
+}
+
 impl View for HomeView {
-    fn draw(&self) -> Html {
+    fn title(&self) -> String {
+        self.0.clinic.to_owned()
+    }
+
+    fn draw(&self, outlet: &Outlet) -> Html {
         let home = &self.0;
-        document(
-            home.clinic,
-            home.canonical_url().display(),
-            html! {
-                h1 { (home.clinic) }
-                nav {
-                    ul {
-                        @if let Some(all_doctors) = home.get_related_url(DOCTORS) {
-                            li { a href=(all_doctors) { "All doctors" } }
-                        }
-                        @for specialty in home.specialties {
-                            @if let Some(its_doctors) = specialty.get_related_url(DOCTORS) {
-                                li { a href=(its_doctors) { (specialty.name()) } }
-                            }
+        html! {
+            (DOCTYPE)
+            html lang="en" {
+                head {
+                    meta charset="utf-8";
+                    meta name="viewport" content="width=device-width, initial-scale=1";
+                    title { (outlet.title_of_innermost_view()) }
+                }
+                body {
+                    header {
+                        a href=(home.canonical_url().display()) { (home.clinic) }
+                        (links_to_each_search_of(home))
+                    }
+                    main {
+                        @if let Some(drawn_inside) = outlet.drawn_inside() {
+                            (drawn_inside)
+                        } @else {
+                            h1 { (home.clinic) }
+                            p { "The links above search its doctors." }
                         }
                     }
                 }
-            },
-        )
+            }
+        }
+        .into()
     }
 }

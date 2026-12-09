@@ -1,6 +1,9 @@
 use std::fmt::{self, Write};
 
-use htmx_rust::{Related, Relation, ResourceUrl, ResourceUrlAsText, UntypedUrl, UrlPattern};
+use axum::http::Uri;
+use htmx_rust::{
+    Related, Relation, ResourceUrl, ResourceUrlAsText, UntypedUrl, UrlPattern, UrlThatPrintsNoUri,
+};
 use proptest::prelude::*;
 use support::UrnThatFailsToPrint;
 
@@ -75,21 +78,21 @@ impl Related for Specialty {}
 
 const CANCEL: Relation = Relation::named("cancel");
 
-struct Appointment {
+struct DoctorAppointment {
     number: u64,
     doctor: u64,
     next_of_its_doctor: Option<u64>,
     is_cancelled: bool,
 }
 
-const APPOINTMENT_3_OF_DOCTOR_7: Appointment = Appointment {
+const APPOINTMENT_3_OF_DOCTOR_7: DoctorAppointment = DoctorAppointment {
     number: 3,
     doctor: 7,
     next_of_its_doctor: None,
     is_cancelled: false,
 };
 
-impl Related for Appointment {
+impl Related for DoctorAppointment {
     fn get_related_url(&self, relation: Relation) -> Option<UntypedUrl> {
         match relation {
             Relation::UP => Some(
@@ -122,11 +125,11 @@ fn printed_up_url_of(resource: &dyn Related) -> Option<String> {
 
 #[test]
 fn a_resource_gives_the_url_of_a_relation_only_when_its_state_allows_one() {
-    let appointment_followed_by_another = Appointment {
+    let appointment_followed_by_another = DoctorAppointment {
         next_of_its_doctor: Some(4),
         ..APPOINTMENT_3_OF_DOCTOR_7
     };
-    let last_appointment_of_its_doctor = Appointment {
+    let last_appointment_of_its_doctor = DoctorAppointment {
         next_of_its_doctor: None,
         ..APPOINTMENT_3_OF_DOCTOR_7
     };
@@ -143,7 +146,7 @@ fn a_resource_gives_the_url_of_a_relation_only_when_its_state_allows_one() {
 
 #[test]
 fn one_resource_gives_two_relations_whose_urls_are_of_different_url_types() {
-    let appointment_followed_by_another = Appointment {
+    let appointment_followed_by_another = DoctorAppointment {
         next_of_its_doctor: Some(4),
         ..APPOINTMENT_3_OF_DOCTOR_7
     };
@@ -160,11 +163,11 @@ fn one_resource_gives_two_relations_whose_urls_are_of_different_url_types() {
 
 #[test]
 fn a_relation_of_the_app_is_given_like_one_of_the_library() {
-    let appointment_not_cancelled = Appointment {
+    let appointment_not_cancelled = DoctorAppointment {
         is_cancelled: false,
         ..APPOINTMENT_3_OF_DOCTOR_7
     };
-    let cancelled_appointment = Appointment {
+    let cancelled_appointment = DoctorAppointment {
         is_cancelled: true,
         ..APPOINTMENT_3_OF_DOCTOR_7
     };
@@ -248,6 +251,13 @@ fn a_url_made_from_one_that_fails_to_print_is_made_without_a_panic_and_fails_to_
     assert_eq!(write!(String::new(), "{url}"), Err(fmt::Error));
 }
 
+#[test]
+fn a_url_made_from_one_that_fails_to_print_gives_no_uri() {
+    let url = UntypedUrl::from(DoctorUrlThatFailsToPrint(UrnThatFailsToPrint(7)));
+
+    assert_eq!(Uri::try_from(&url), Err(UrlThatPrintsNoUri));
+}
+
 struct AppointmentsOfADoctorUrl {
     doctor: String,
     reason: Option<String>,
@@ -281,5 +291,18 @@ proptest! {
         let printed_by_its_url_type = url.display().to_string();
 
         prop_assert_eq!(UntypedUrl::from(url).to_string(), printed_by_its_url_type);
+    }
+
+    #[test]
+    fn the_uri_of_a_url_is_what_the_url_of_the_url_type_it_was_made_from_prints(
+        doctor: String,
+        reason: Option<String>,
+    ) {
+        let url = AppointmentsOfADoctorUrl { doctor, reason };
+        let printed_by_its_url_type = url.display().to_string();
+
+        let uri = Uri::try_from(&UntypedUrl::from(url));
+
+        prop_assert_eq!(uri.map(|uri| uri.to_string()), Ok(printed_by_its_url_type));
     }
 }

@@ -1,13 +1,12 @@
 use axum::http::request::Parts;
 use htmx_rust::{
-    Answer, Get, Html, Related, Relation, Resource, ResourceUrl, ResourceUrlAsText, UntypedUrl,
-    UrlPattern, View,
+    Answer, Get, Html, Outlet, Related, Relation, Resource, ResourceUrl, ResourceUrlAsText,
+    UntypedUrl, UrlPattern, View,
 };
 use maud::html;
 
 use crate::{
-    clinic::Clinic, doctor::Doctor, document::document, page_number::PageNumber,
-    specialty::Specialty,
+    clinic::Clinic, doctor::Doctor, home::HomeUrl, page_number::PageNumber, specialty::Specialty,
 };
 
 pub const DOCTORS: Relation = Relation::named("doctors");
@@ -19,6 +18,10 @@ pub struct DoctorsSearch {
 }
 
 impl DoctorsSearch {
+    fn name(&self) -> &'static str {
+        self.specialty.map_or("All doctors", Specialty::name)
+    }
+
     fn on_page(self, page: PageNumber) -> Self {
         Self { page, ..self }
     }
@@ -106,60 +109,63 @@ impl Resource for DoctorsFound {
     }
 }
 
+impl DoctorsFound {
+    fn url_of_page(&self, page: PageNumber) -> UntypedUrl {
+        DoctorsUrl::of(self.searched.on_page(page)).into()
+    }
+}
+
 impl Related for DoctorsFound {
     fn get_related_url(&self, relation: Relation) -> Option<UntypedUrl> {
         let page = self.searched.page;
-        let related_page = match relation {
-            Relation::NEXT => page.next().filter(|_| self.more_follow),
-            Relation::PREVIOUS => page.previous(),
+        match relation {
+            Relation::UP => Some(HomeUrl.into()),
+            Relation::NEXT if self.more_follow => page.next().map(|next| self.url_of_page(next)),
+            Relation::PREVIOUS => page.previous().map(|previous| self.url_of_page(previous)),
             _ => None,
-        }?;
-        Some(DoctorsUrl::of(self.searched.on_page(related_page)).into())
+        }
     }
 }
 
 pub struct DoctorsFoundView(DoctorsFound);
 
 impl View for DoctorsFoundView {
-    fn draw(&self) -> Html {
+    fn title(&self) -> String {
+        let searched = self.0.searched;
+        format!("{}, page {}", searched.name(), searched.page)
+    }
+
+    fn draw(&self, _outlet: &Outlet) -> Html {
         let found = &self.0;
-        let searched = found
-            .searched
-            .specialty
-            .map_or("All doctors", Specialty::name);
-        let page = found.searched.page;
         let previous = found.get_related_url(Relation::PREVIOUS);
         let next = found.get_related_url(Relation::NEXT);
-        document(
-            &format!("{searched}, page {page}"),
-            found.canonical_url().display(),
-            html! {
-                h1 { (searched) }
-                p { "Page " (page) }
-                @if found.doctors.is_empty() {
-                    p { "No doctors on this page." }
+        html! {
+            h1 { (found.searched.name()) }
+            p { "Page " (found.searched.page) }
+            @if found.doctors.is_empty() {
+                p { "No doctors on this page." }
+            }
+            ul {
+                @for doctor in &found.doctors {
+                    li {
+                        a href=(doctor.canonical_url().display()) { (doctor.name) }
+                        ", " (doctor.specialty.name())
+                    }
                 }
-                ul {
-                    @for doctor in &found.doctors {
-                        li {
-                            a href=(doctor.canonical_url().display()) { (doctor.name) }
-                            ", " (doctor.specialty.name())
+            }
+            @if previous.is_some() || next.is_some() {
+                nav aria-label="Pages" {
+                    ul {
+                        @if let Some(previous) = previous {
+                            li { a rel=(Relation::PREVIOUS) href=(previous) { "Previous" } }
+                        }
+                        @if let Some(next) = next {
+                            li { a rel=(Relation::NEXT) href=(next) { "Next" } }
                         }
                     }
                 }
-                @if previous.is_some() || next.is_some() {
-                    nav {
-                        ul {
-                            @if let Some(previous) = previous {
-                                li { a rel=(Relation::PREVIOUS) href=(previous) { "Previous" } }
-                            }
-                            @if let Some(next) = next {
-                                li { a rel=(Relation::NEXT) href=(next) { "Next" } }
-                            }
-                        }
-                    }
-                }
-            },
-        )
+            }
+        }
+        .into()
     }
 }

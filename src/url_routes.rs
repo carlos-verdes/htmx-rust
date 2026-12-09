@@ -15,8 +15,8 @@ use axum::{
 };
 
 use crate::{
-    Get, ResourceUrlAsText, UrlParameters, url::path_text,
-    url_pattern::UrlPatternTheCompilerAccepts,
+    Get, Related, Relation, ResourceUrlAsText, UrlParameters, url::path_text,
+    url_pattern::UrlPatternTheCompilerAccepts, way_up::answer_drawn_by,
 };
 
 /// The routes of the URL types an app answers, from which the library builds the app's router.
@@ -47,7 +47,13 @@ where
         Self { routes: Vec::new() }
     }
 
-    /// GET at a URL of `U` is answered by the controller and the presenter of `U`.
+    /// GET at a URL of `U` is answered by the controller and the presenter of `U`, with what
+    /// their view draws.
+    ///
+    /// If the use case's result gives an `up`, that view is drawn inside the view at the `up`
+    /// URL. [`drawing_views_inside_one_another`](crate::DrawViewsInsideOneAnother), the last
+    /// call the app makes on its router, does this; without it, a result that gives an `up` is
+    /// answered `500`.
     ///
     /// Which route answers a request that two could is axum's to say, not the library's.
     #[track_caller]
@@ -139,12 +145,14 @@ fn path_with_the_type_of_each_parameter<Parameters: UrlParameters>(
 /// Answers GET at a path axum routed to `U` with what the controller and the presenter of `U`
 /// give, unless the library answers before them.
 async fn answer_get<U: Get>(State(state): State<U::State>, request: Request) -> Response {
-    let (request, _body) = request.into_parts();
+    let (mut request, _body) = request.into_parts();
     let url = match url_or_answer_before_the_controller::<U>(&request) {
         ControlFlow::Continue(url) => url,
         ControlFlow::Break(answer_before_the_controller) => return answer_before_the_controller,
     };
-    U::present(url.get(&request, &state).await).into_response()
+    let resource = url.get(&request, &state).await;
+    let up_url = resource.get_related_url(Relation::UP);
+    answer_drawn_by(&U::present(resource).into_view(), up_url, &mut request)
 }
 
 /// The URL of `U` the request asks for, when its path is the text that URL prints. Otherwise

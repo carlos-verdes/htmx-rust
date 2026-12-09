@@ -1,7 +1,6 @@
 mod clinic;
 mod doctor;
 mod doctors;
-mod document;
 mod home;
 mod page_number;
 mod specialty;
@@ -14,7 +13,7 @@ use axum::Router;
 use clinic::Clinic;
 use doctors::DoctorsUrl;
 use home::HomeUrl;
-use htmx_rust::{UrlRoutes, UrlRoutesAtOnePlace};
+use htmx_rust::{DrawViewsInsideOneAnother, UrlRoutes, UrlRoutesAtOnePlace};
 use tokio::{net::TcpListener, runtime::Runtime};
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -32,5 +31,6 @@ fn router_of(clinic: Clinic) -> Result<Router, UrlRoutesAtOnePlace> {
         .route_get_to::<HomeUrl>()
         .route_get_to::<DoctorsUrl>()
         .router()?
-        .with_state(clinic))
+        .with_state(clinic)
+        .drawing_views_inside_one_another())
 }

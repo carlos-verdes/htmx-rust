@@ -1,4 +1,9 @@
-use std::fmt::{self, Display, Write};
+use std::{
+    error::Error,
+    fmt::{self, Display, Write},
+};
+
+use axum::http::Uri;
 
 use crate::{UrlParameters, UrlPattern, url_pattern::UrlPatternTheCompilerAccepts};
 
@@ -369,3 +374,53 @@ impl Display for UntypedUrl {
         formatter.write_str(self.printed.as_ref().map_err(|fmt::Error| fmt::Error)?)
     }
 }
+
+/// The URI of a request for this URL, such as the one the library makes for an `up`.
+///
+/// ```
+/// use axum::http::Uri;
+/// use htmx_rust::{ResourceUrl, UntypedUrl, UrlPattern};
+///
+/// pub struct DoctorUrl { doctor: u64 }
+///
+/// impl ResourceUrl for DoctorUrl {
+///     type Parameters = (u64,);
+///
+///     const URL_PATTERN: UrlPattern<(u64,)> = UrlPattern::ROOT.segment("doctors").parameter::<u64>();
+///
+///     fn from_parameters((doctor,): (u64,)) -> Self {
+///         Self { doctor }
+///     }
+///
+///     fn parameters(&self) -> (&u64,) {
+///         (&self.doctor,)
+///     }
+/// }
+///
+/// let url: UntypedUrl = DoctorUrl { doctor: 7 }.into();
+/// assert_eq!(Uri::try_from(&url).unwrap(), Uri::from_static("/doctors/7"));
+/// ```
+impl TryFrom<&UntypedUrl> for Uri {
+    type Error = UrlThatPrintsNoUri;
+
+    fn try_from(url: &UntypedUrl) -> Result<Self, UrlThatPrintsNoUri> {
+        url.printed
+            .as_ref()
+            .ok()
+            .and_then(|printed| printed.parse().ok())
+            .ok_or(UrlThatPrintsNoUri)
+    }
+}
+
+/// An [`UntypedUrl`] gives no URI: the URL it was made from fails to print, or prints what is
+/// no URI.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct UrlThatPrintsNoUri;
+
+impl Display for UrlThatPrintsNoUri {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("the URL fails to print, or prints what is no URI")
+    }
+}
+
+impl Error for UrlThatPrintsNoUri {}
