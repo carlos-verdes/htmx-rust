@@ -355,12 +355,17 @@ const MOST_BYTES_HTTP_HOLDS_IN_A_PATH_AND_QUERY: usize = 65_534;
 
 #[test]
 fn a_url_that_prints_more_than_http_holds_in_a_path_and_query_gives_the_root() {
-    let name_as_long_as_http_holds = "a".repeat(MOST_BYTES_HTTP_HOLDS_IN_A_PATH_AND_QUERY);
+    let name_that_fills_what_http_holds =
+        "a".repeat(MOST_BYTES_HTTP_HOLDS_IN_A_PATH_AND_QUERY - "/doctors?name=".len());
+    let url_as_long_as_http_holds = doctors_url(Some(&name_that_fills_what_http_holds), None);
+    let url_one_byte_longer =
+        doctors_url(Some(&format!("{name_that_fills_what_http_holds}a")), None);
 
     assert_eq!(
-        doctors_url(Some(&name_as_long_as_http_holds), None).path_and_query(),
-        "/"
+        url_as_long_as_http_holds.path_and_query().as_str().len(),
+        MOST_BYTES_HTTP_HOLDS_IN_A_PATH_AND_QUERY
     );
+    assert_eq!(url_one_byte_longer.path_and_query(), "/");
 }
 
 fn a_name_a_url_reads_back() -> impl Strategy<Value = Option<String>> {

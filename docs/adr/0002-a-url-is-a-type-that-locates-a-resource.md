@@ -30,7 +30,7 @@ How the URLs of a resource are shown is presentation: the view draws them. The l
 - **Any type with `Display` and `FromStr` as the type of a parameter**: a URN would print whole (`/doctors/urn:doctor:7`) where the path already says `doctors`, and the library could not say otherwise for the types of one crate, because Rust refuses a second implementation for all of them.
 - **A feature that changes what a parameter prints or reads**: Cargo turns a feature on for the whole build, so one crate's choice would change every link of the app, and every path it answers.
 - **A macro that checks the path**: a macro may come later as a shorter way to write a URL type, not as what makes it correct.
-- **`url::Url` or `http::Uri` as what a URL type gives**: `url::Url` holds only absolute URLs, and a URL type knows no scheme and no host; `http::Uri` holds an absolute URL and `*` too. Neither crate has a type for a path alone, a segment or a parameter.
+- **`url::Url` or `http::Uri` as what a URL type gives**: `url::Url` holds only absolute URLs, and a URL type knows no scheme and no host; `http::Uri` holds an absolute URL and `*` too.
 - **A parameter that prints itself** (`impl Display`): printing may fail, so a URL made from one held a failure the model does not have.
 - **A type of the library for a related URL, made only from a URL type** (`UntypedUrl`): it refused a URL written as text, and nothing outside the library read it. An app makes its URLs from its URL types, and what reads a URL reads a `PathAndQuery`.
 - **The app adds each URL type to its own router**, with `Router::route`: the path is written a second time, and axum panics when two routes are at one place.

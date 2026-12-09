@@ -158,15 +158,17 @@ fn url_or_answer_before_the_controller<U: Get>(request: &Parts) -> ControlFlow<R
     let Some(url) = U::from_path_and_query(path, query) else {
         return ControlFlow::Break(StatusCode::NOT_FOUND.into_response());
     };
-    let mut path_the_url_prints = printed_path(&url);
-    if path_the_url_prints == path {
+    if url.prints_its_path_as(path) {
         return ControlFlow::Continue(url);
     }
+    let mut path_the_url_prints_and_query_of_the_request = printed_path(&url);
     if let Some(query) = query {
-        path_the_url_prints.push('?');
-        path_the_url_prints.push_str(query);
+        path_the_url_prints_and_query_of_the_request.push('?');
+        path_the_url_prints_and_query_of_the_request.push_str(query);
     }
-    ControlFlow::Break(Redirect::permanent(&path_the_url_prints).into_response())
+    ControlFlow::Break(
+        Redirect::permanent(&path_the_url_prints_and_query_of_the_request).into_response(),
+    )
 }
 
 /// Two routes answer GET at one place, which axum refuses: their paths are the same but for
