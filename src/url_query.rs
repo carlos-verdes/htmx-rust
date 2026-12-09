@@ -101,7 +101,7 @@ impl PrintsAParameter for PrintedQueryParameter<'_, '_> {
         *holds_a_parameter = true;
         output.extend(escaped_as_a_form_sends_it(self.name));
         output.push('=');
-        output.extend(escaped_as_a_form_sends_it(text.as_str()));
+        text.read_by(|text| output.extend(escaped_as_a_form_sends_it(text)));
     }
 }
 

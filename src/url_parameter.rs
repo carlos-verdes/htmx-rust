@@ -39,30 +39,61 @@ pub trait UrlParameter: Sized + 'static {
 ///
 /// assert_eq!(DoctorUrn(7).url_text(), UrlParameterText::from("7"));
 /// ```
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct UrlParameterText<'parameter>(Cow<'parameter, str>);
+#[derive(Debug, Clone)]
+pub struct UrlParameterText<'parameter>(TextOrInteger<'parameter>);
+
+/// An integer is kept as it is, so its text asks for no memory: its digits are written when
+/// the text is read.
+#[derive(Debug, Clone)]
+enum TextOrInteger<'parameter> {
+    Text(Cow<'parameter, str>),
+    Unsigned(u128),
+    Signed(i128),
+}
 
 impl UrlParameterText<'_> {
-    pub(crate) fn as_str(&self) -> &str {
-        &self.0
+    pub(crate) fn read_by<Read>(&self, read: impl FnOnce(&str) -> Read) -> Read {
+        match &self.0 {
+            TextOrInteger::Text(text) => read(text),
+            TextOrInteger::Unsigned(integer) => read(itoa::Buffer::new().format(*integer)),
+            TextOrInteger::Signed(integer) => read(itoa::Buffer::new().format(*integer)),
+        }
     }
 }
 
+impl PartialEq for UrlParameterText<'_> {
+    fn eq(&self, other: &Self) -> bool {
+        self.read_by(|text| other.read_by(|text_of_the_other| text == text_of_the_other))
+    }
+}
+
+impl Eq for UrlParameterText<'_> {}
+
 impl<'parameter> From<&'parameter str> for UrlParameterText<'parameter> {
     fn from(text: &'parameter str) -> Self {
-        Self(Cow::Borrowed(text))
+        Self(TextOrInteger::Text(Cow::Borrowed(text)))
     }
 }
 
 impl From<String> for UrlParameterText<'_> {
     fn from(text: String) -> Self {
-        Self(Cow::Owned(text))
+        Self(TextOrInteger::Text(Cow::Owned(text)))
     }
 }
 
-macro_rules! an_integer_is_a_url_parameter {
-    ($($integer:ty),+) => {$(
+macro_rules! integers_are_url_parameters {
+    ($kept_as:ident($widest:ty): $($integer:ty),+) => {$(
         impl UrlParameter for $integer {
+            fn from_url_text(text: &str) -> Option<Self> {
+                text.parse().ok()
+            }
+
+            fn url_text(&self) -> UrlParameterText<'_> {
+                (*self).into()
+            }
+        }
+
+        impl UrlParameter for NonZero<$integer> {
             fn from_url_text(text: &str) -> Option<Self> {
                 text.parse().ok()
             }
@@ -74,21 +105,20 @@ macro_rules! an_integer_is_a_url_parameter {
 
         impl From<$integer> for UrlParameterText<'_> {
             fn from(integer: $integer) -> Self {
-                integer.to_string().into()
+                Self(TextOrInteger::$kept_as(integer as $widest))
+            }
+        }
+
+        impl From<NonZero<$integer>> for UrlParameterText<'_> {
+            fn from(integer: NonZero<$integer>) -> Self {
+                integer.get().into()
             }
         }
     )+};
 }
 
-macro_rules! an_integer_and_the_one_that_is_never_zero_are_url_parameters {
-    ($($integer:ty),+) => {
-        an_integer_is_a_url_parameter!($($integer, NonZero<$integer>),+);
-    };
-}
-
-an_integer_and_the_one_that_is_never_zero_are_url_parameters!(
-    u8, u16, u32, u64, u128, usize, i8, i16, i32, i64, i128, isize
-);
+integers_are_url_parameters!(Unsigned(u128): u8, u16, u32, u64, u128, usize);
+integers_are_url_parameters!(Signed(i128): i8, i16, i32, i64, i128, isize);
 
 impl UrlParameter for String {
     fn from_url_text(text: &str) -> Option<Self> {

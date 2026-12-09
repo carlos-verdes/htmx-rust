@@ -18,6 +18,7 @@ maud = ["dep:maud"]
 axum = { version = "0.8", default-features = false, features = ["original-uri"] }
 # From 1.5, `http` refuses a path and query longer than it holds.
 http = "1.5"
+itoa = "1"
 maud = { version = "0.27", optional = true }
 percent-encoding = "2"
 

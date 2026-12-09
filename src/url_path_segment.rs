@@ -58,7 +58,10 @@ impl PrintedSegment<'_> {
 
 impl PrintsAParameter for PrintedSegment<'_> {
     fn print(self, text: Option<UrlParameterText<'_>>) {
-        self.print_text(text.as_ref().map_or("", UrlParameterText::as_str));
+        match text {
+            Some(text) => text.read_by(|text| self.print_text(text)),
+            None => self.print_text(""),
+        }
     }
 }
 
