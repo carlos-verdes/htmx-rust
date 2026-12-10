@@ -336,6 +336,19 @@ fn a_text_a_segment_reads_back() -> impl Strategy<Value = String> {
     })
 }
 
+#[cfg(feature = "maud")]
+#[test]
+fn a_link_drawn_with_maud_holds_what_the_url_prints_as_html_writes_it() {
+    let url = doctors_url(Some("smith"), Some(2));
+
+    let link = maud::html! { a href=(url.printed()) { "next" } };
+
+    assert_eq!(
+        link.into_string(),
+        r#"<a href="/doctors?name=smith&amp;page=2">next</a>"#
+    );
+}
+
 #[test]
 fn a_url_prints_all_of_itself_however_long_it_is() {
     let name_longer_than_a_request_holds = "a".repeat(100_000);
