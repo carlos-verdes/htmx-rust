@@ -220,7 +220,7 @@ struct Doctor {
 impl Related for Doctor {
     fn get_related_url(&self, relation: Relation) -> Option<PathAndQuery> {
         match relation {
-            Relation::UP => (!self.only_visits_the_clinic).then(|| HomeUrl.path_and_query()),
+            Relation::UP if !self.only_visits_the_clinic => HomeUrl.path_and_query().ok(),
             _ => None,
         }
     }
@@ -313,7 +313,8 @@ impl Related for DoctorAppointment {
                 DoctorUrl {
                     doctor: self.doctor,
                 }
-                .path_and_query(),
+                .path_and_query()
+                .unwrap(),
             ),
             _ => None,
         }
@@ -354,6 +355,7 @@ fn folder_url(name: &str) -> PathAndQuery {
         shelf: None,
     }
     .path_and_query()
+    .unwrap()
 }
 
 fn folder_asked_for(name: &str, shelf: Option<&str>) -> String {
@@ -446,6 +448,7 @@ fn url_of_a_view_that_draws_nothing_of_what_is_inside_it() -> PathAndQuery {
         appointment: 3,
     }
     .path_and_query()
+    .unwrap()
 }
 
 impl Related for Folder {
@@ -915,7 +918,7 @@ async fn a_folder_inside_itself_answers_500_once_the_most_views_are_drawn() {
 async fn an_up_the_app_routes_nothing_to_answers_what_the_app_answers_there() {
     let app = app_of(&Clinic::with_folders([folder_in(
         "old",
-        UrlTheAppRoutesNothingTo.path_and_query(),
+        UrlTheAppRoutesNothingTo.path_and_query().unwrap(),
     )]));
 
     assert_eq!(
@@ -1017,7 +1020,7 @@ proptest! {
             name: name_of_the_folder_around.clone(),
             shelf: its_shelf.clone(),
         };
-        let clinic = Clinic::with_folders([folder_in("inner", url_of_the_folder_around.path_and_query())]);
+        let clinic = Clinic::with_folders([folder_in("inner", url_of_the_folder_around.path_and_query().unwrap())]);
         let app = app_of(&clinic);
 
         answered(html_answered_to_get(&app, "/folders/inner?shelf=sent"));

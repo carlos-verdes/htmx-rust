@@ -23,7 +23,7 @@ pub use http::uri::PathAndQuery;
 pub use related::Related;
 pub use relation::Relation;
 pub use resource::Resource;
-pub use url::{ResourceUrl, ResourceUrlAsText};
+pub use url::{ResourceUrl, ResourceUrlAsText, UrlLongerThanHttpHolds};
 pub use url_parameter::{UrlParameter, UrlParameterOrOptionOfOne, UrlParameterText, UrlParameters};
 pub use url_pattern::UrlPattern;
 pub use url_routes::{UrlRoutes, UrlRoutesAtOnePlace};

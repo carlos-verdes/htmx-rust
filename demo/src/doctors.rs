@@ -58,7 +58,9 @@ impl DoctorsUrl {
 impl Related for Specialty {
     fn get_related_url(&self, relation: Relation) -> Option<PathAndQuery> {
         match relation {
-            self::DOCTORS => Some(DoctorsUrl::of_first_page_of(Some(*self)).path_and_query()),
+            self::DOCTORS => DoctorsUrl::of_first_page_of(Some(*self))
+                .path_and_query()
+                .ok(),
             _ => None,
         }
     }
@@ -110,8 +112,10 @@ impl Resource for DoctorsFound {
 }
 
 impl DoctorsFound {
-    fn url_of_page(&self, page: PageNumber) -> PathAndQuery {
-        DoctorsUrl::of(self.searched.on_page(page)).path_and_query()
+    fn url_of_page(&self, page: PageNumber) -> Option<PathAndQuery> {
+        DoctorsUrl::of(self.searched.on_page(page))
+            .path_and_query()
+            .ok()
     }
 }
 
@@ -119,9 +123,13 @@ impl Related for DoctorsFound {
     fn get_related_url(&self, relation: Relation) -> Option<PathAndQuery> {
         let page = self.searched.page;
         match relation {
-            Relation::UP => Some(HomeUrl.path_and_query()),
-            Relation::NEXT if self.more_follow => page.next().map(|next| self.url_of_page(next)),
-            Relation::PREVIOUS => page.previous().map(|previous| self.url_of_page(previous)),
+            Relation::UP => HomeUrl.path_and_query().ok(),
+            Relation::NEXT if self.more_follow => {
+                page.next().and_then(|next| self.url_of_page(next))
+            }
+            Relation::PREVIOUS => page
+                .previous()
+                .and_then(|previous| self.url_of_page(previous)),
             _ => None,
         }
     }
@@ -148,7 +156,7 @@ impl View for DoctorsFoundView {
             ul {
                 @for doctor in &found.doctors {
                     li {
-                        a href=(doctor.canonical_url().path_and_query()) { (doctor.name) }
+                        a href=[doctor.canonical_url().path_and_query().ok()] { (doctor.name) }
                         ", " (doctor.specialty.name())
                     }
                 }

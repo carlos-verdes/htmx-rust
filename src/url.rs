@@ -1,3 +1,5 @@
+use std::{error::Error, fmt};
+
 use http::uri::PathAndQuery;
 
 use crate::{UrlParameters, UrlPattern, url_pattern::UrlPatternTheCompilerAccepts};
@@ -8,7 +10,7 @@ use crate::{UrlParameters, UrlPattern, url_pattern::UrlPatternTheCompilerAccepts
 /// description:
 ///
 /// ```
-/// use htmx_rust::{ResourceUrl, ResourceUrlAsText, UrlPattern};
+/// use htmx_rust::{PathAndQuery, ResourceUrl, ResourceUrlAsText, UrlPattern};
 ///
 /// #[derive(Debug, PartialEq)]
 /// pub struct DoctorAppointmentUrl { doctor: u64, appointment: u64 }
@@ -32,7 +34,7 @@ use crate::{UrlParameters, UrlPattern, url_pattern::UrlPatternTheCompilerAccepts
 /// }
 ///
 /// let url = DoctorAppointmentUrl { doctor: 7, appointment: 3 };
-/// assert_eq!(url.path_and_query(), "/doctors/7/appointments/3");
+/// assert_eq!(url.path_and_query(), Ok(PathAndQuery::from_static("/doctors/7/appointments/3")));
 /// assert_eq!(DoctorAppointmentUrl::from_path("/doctors/7/appointments/3"), Some(url));
 /// assert_eq!(DoctorAppointmentUrl::from_path("/doctors/seven/appointments/3"), None);
 /// ```
@@ -99,7 +101,7 @@ use crate::{UrlParameters, UrlPattern, url_pattern::UrlPatternTheCompilerAccepts
 /// type is an `Option` may be left out, and the URL prints its query as a form sends it:
 ///
 /// ```
-/// use htmx_rust::{ResourceUrl, ResourceUrlAsText, UrlPattern};
+/// use htmx_rust::{PathAndQuery, ResourceUrl, ResourceUrlAsText, UrlPattern};
 ///
 /// #[derive(Debug, PartialEq)]
 /// pub struct DoctorsUrl { name: Option<String>, page: Option<u64> }
@@ -122,7 +124,7 @@ use crate::{UrlParameters, UrlPattern, url_pattern::UrlPatternTheCompilerAccepts
 /// }
 ///
 /// let url = DoctorsUrl { name: Some("John Smith".to_owned()), page: Some(2) };
-/// assert_eq!(url.path_and_query(), "/doctors?name=John+Smith&page=2");
+/// assert_eq!(url.path_and_query(), Ok(PathAndQuery::from_static("/doctors?name=John+Smith&page=2")));
 /// assert_eq!(
 ///     DoctorsUrl::from_path_and_query("/doctors", Some("page=2&name=John+Smith&mode=dark")),
 ///     Some(url)
@@ -179,7 +181,7 @@ pub trait ResourceUrl: Sized {
 /// [`ResourceUrl`] does not compile:
 ///
 /// ```compile_fail,E0407
-/// # use htmx_rust::{PathAndQuery, ResourceUrl, UrlPattern};
+/// # use htmx_rust::{PathAndQuery, ResourceUrl, UrlLongerThanHttpHolds, UrlPattern};
 /// pub struct DoctorsUrl;
 ///
 /// impl ResourceUrl for DoctorsUrl {
@@ -193,8 +195,8 @@ pub trait ResourceUrl: Sized {
 ///
 ///     fn parameters(&self) {}
 ///
-///     fn path_and_query(&self) -> PathAndQuery {
-///         PathAndQuery::from_static("/doctor")
+///     fn path_and_query(&self) -> Result<PathAndQuery, UrlLongerThanHttpHolds> {
+///         Ok(PathAndQuery::from_static("/doctor"))
 ///     }
 /// }
 /// ```
@@ -257,23 +259,29 @@ pub trait ResourceUrlAsText: ResourceUrl {
     /// The path of this URL and its query as a form sends it: what a link to it holds, and what
     /// a request for it asks.
     ///
-    /// `http` holds no path and query longer than 65,534 bytes: a URL that prints more gives
-    /// `/`. A request for such a URL is answered `414` before the controller, so the URL a
-    /// controller receives gives its own.
-    fn path_and_query(&self) -> PathAndQuery {
-        path_and_query_http_holds(self).unwrap_or(ROOT)
+    /// `http` holds no path and query longer than 65,534 bytes, so a URL that prints more has
+    /// none. A request for such a URL is answered `414` before the controller, so the URL a
+    /// controller receives has one.
+    fn path_and_query(&self) -> Result<PathAndQuery, UrlLongerThanHttpHolds> {
+        let mut printed = String::new();
+        UrlPatternTheCompilerAccepts::of::<Self>().write(&self.parameters(), &mut printed);
+        PathAndQuery::try_from(printed).map_err(|_refused_for_its_length| UrlLongerThanHttpHolds)
     }
 }
 
 impl<UrlType: ResourceUrl> ResourceUrlAsText for UrlType {}
 
-const ROOT: PathAndQuery = PathAndQuery::from_static("/");
+/// A URL prints more than the 65,534 bytes `http` holds in a path and query, so it has no
+/// [`PathAndQuery`]. The library escapes all it prints, so its length is the one reason `http`
+/// refuses it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct UrlLongerThanHttpHolds;
 
-/// What `url` prints, when `http` holds a path and query that long.
-pub(crate) fn path_and_query_http_holds<UrlType: ResourceUrl>(
-    url: &UrlType,
-) -> Option<PathAndQuery> {
-    let mut printed = String::new();
-    UrlPatternTheCompilerAccepts::of::<UrlType>().write(&url.parameters(), &mut printed);
-    PathAndQuery::try_from(printed).ok()
+impl fmt::Display for UrlLongerThanHttpHolds {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .write_str("the URL prints more than the 65,534 bytes http holds in a path and query")
+    }
 }
+
+impl Error for UrlLongerThanHttpHolds {}

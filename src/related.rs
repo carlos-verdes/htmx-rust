@@ -47,10 +47,10 @@ use crate::Relation;
 /// impl Related for DoctorAppointment {
 ///     fn get_related_url(&self, relation: Relation) -> Option<PathAndQuery> {
 ///         match relation {
-///             Relation::UP => Some(DoctorUrl { doctor: self.doctor }.path_and_query()),
+///             Relation::UP => DoctorUrl { doctor: self.doctor }.path_and_query().ok(),
 ///             Relation::NEXT => self
 ///                 .next_of_its_doctor
-///                 .map(|appointment| AppointmentUrl { appointment }.path_and_query()),
+///                 .and_then(|appointment| AppointmentUrl { appointment }.path_and_query().ok()),
 ///             _ => None,
 ///         }
 ///     }

@@ -4,7 +4,9 @@ use crate::{Related, ResourceUrl};
 /// among the URLs it is found at, and its related URLs ([`Related`]).
 ///
 /// ```
-/// use htmx_rust::{Related, Resource, ResourceUrl, ResourceUrlAsText, UrlPattern};
+/// use htmx_rust::{
+///     PathAndQuery, Related, Resource, ResourceUrl, ResourceUrlAsText, UrlPattern,
+/// };
 ///
 /// pub struct AppointmentUrl { appointment: u64 }
 ///
@@ -35,7 +37,10 @@ use crate::{Related, ResourceUrl};
 /// }
 ///
 /// let appointment = Appointment { appointment: 3 };
-/// assert_eq!(appointment.canonical_url().path_and_query(), "/appointments/3");
+/// assert_eq!(
+///     appointment.canonical_url().path_and_query(),
+///     Ok(PathAndQuery::from_static("/appointments/3"))
+/// );
 /// ```
 pub trait Resource: Related {
     type CanonicalUrl: ResourceUrl;

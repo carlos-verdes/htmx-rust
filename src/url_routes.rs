@@ -9,7 +9,7 @@ use axum::{
 };
 
 use crate::{
-    Get, Related, Relation, ResourceUrlAsText, UrlParameters, url::path_and_query_http_holds,
+    Get, Related, Relation, ResourceUrlAsText, UrlParameters,
     url_pattern::UrlPatternTheCompilerAccepts, way_up::answer_drawn_by,
 };
 
@@ -159,7 +159,7 @@ fn url_or_answer_before_the_controller<U: Get>(request: &Parts) -> ControlFlow<R
     let Some(url) = U::from_path_and_query(path, query) else {
         return ControlFlow::Break(StatusCode::NOT_FOUND.into_response());
     };
-    let Some(path_and_query_the_url_prints) = path_and_query_http_holds(&url) else {
+    let Ok(path_and_query_the_url_prints) = url.path_and_query() else {
         return ControlFlow::Break(StatusCode::URI_TOO_LONG.into_response());
     };
     let path_the_url_prints = path_and_query_the_url_prints.path();

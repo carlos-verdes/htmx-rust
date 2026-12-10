@@ -57,7 +57,7 @@ struct Doctor;
 impl Related for Doctor {
     fn get_related_url(&self, relation: Relation) -> Option<PathAndQuery> {
         match relation {
-            Relation::UP => Some(DoctorsUrl.path_and_query()),
+            Relation::UP => DoctorsUrl.path_and_query().ok(),
             _ => None,
         }
     }
@@ -86,21 +86,19 @@ const APPOINTMENT_3_OF_DOCTOR_7: DoctorAppointment = DoctorAppointment {
 impl Related for DoctorAppointment {
     fn get_related_url(&self, relation: Relation) -> Option<PathAndQuery> {
         match relation {
-            Relation::UP => Some(
-                DoctorUrl {
-                    number: self.doctor,
-                }
-                .path_and_query(),
-            ),
+            Relation::UP => DoctorUrl {
+                number: self.doctor,
+            }
+            .path_and_query()
+            .ok(),
             Relation::NEXT => self
                 .next_of_its_doctor
-                .map(|number| AppointmentUrl { number }.path_and_query()),
-            crate::CANCEL => (!self.is_cancelled).then(|| {
-                AppointmentCancellationUrl {
-                    number: self.number,
-                }
-                .path_and_query()
-            }),
+                .and_then(|number| AppointmentUrl { number }.path_and_query().ok()),
+            crate::CANCEL if !self.is_cancelled => AppointmentCancellationUrl {
+                number: self.number,
+            }
+            .path_and_query()
+            .ok(),
             _ => None,
         }
     }
@@ -144,11 +142,11 @@ fn one_resource_gives_two_relations_whose_urls_are_of_different_url_types() {
 
     assert_eq!(
         appointment_followed_by_another.get_related_url(Relation::UP),
-        Some(DoctorUrl { number: 7 }.path_and_query())
+        Some(DoctorUrl { number: 7 }.path_and_query().unwrap())
     );
     assert_eq!(
         appointment_followed_by_another.get_related_url(Relation::NEXT),
-        Some(AppointmentUrl { number: 4 }.path_and_query())
+        Some(AppointmentUrl { number: 4 }.path_and_query().unwrap())
     );
 }
 

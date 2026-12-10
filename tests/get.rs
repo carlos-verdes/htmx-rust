@@ -221,7 +221,7 @@ impl View for LinkToDoctorView {
     fn draw(&self, _outlet: &Outlet) -> Html {
         Html::trusted(format!(
             "<a href=\"{}\">Doctor {}</a>",
-            self.0.canonical_url().path_and_query(),
+            self.0.canonical_url().path_and_query().unwrap(),
             self.0.number
         ))
     }
@@ -348,7 +348,7 @@ fn router_is_an_error_only_when_a_path_repeats_and_names_the_first_two_added() {
 async fn a_text_segment_of_only_spaces_is_a_route_answered_at_its_escaped_text() {
     let app = app_that_answers::<ThreeSpacesUrl>(&Clinic::seaside());
 
-    let printed_path = ThreeSpacesUrl.path_and_query().to_string();
+    let printed_path = ThreeSpacesUrl.path_and_query().unwrap().to_string();
     assert_eq!(printed_path, "/%20%20%20");
     assert_eq!(
         answer_of_get(&app, &printed_path).await.status(),

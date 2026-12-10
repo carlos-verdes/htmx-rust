@@ -55,7 +55,7 @@ impl Resource for Home {
 impl Related for Home {
     fn get_related_url(&self, relation: Relation) -> Option<PathAndQuery> {
         match relation {
-            doctors::DOCTORS => Some(DoctorsUrl::of_first_page_of(None).path_and_query()),
+            doctors::DOCTORS => DoctorsUrl::of_first_page_of(None).path_and_query().ok(),
             _ => None,
         }
     }
@@ -98,7 +98,7 @@ impl View for HomeView {
                 }
                 body {
                     header {
-                        a href=(home.canonical_url().path_and_query()) { (home.clinic) }
+                        a href=[home.canonical_url().path_and_query().ok()] { (home.clinic) }
                         (links_to_each_search_of(home))
                     }
                     main {
