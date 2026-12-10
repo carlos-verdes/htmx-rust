@@ -1,6 +1,4 @@
-use std::{error::Error, fmt};
-
-use http::uri::PathAndQuery;
+use std::fmt;
 
 use crate::{UrlParameters, UrlPattern, url_pattern::UrlPatternTheCompilerAccepts};
 
@@ -10,7 +8,7 @@ use crate::{UrlParameters, UrlPattern, url_pattern::UrlPatternTheCompilerAccepts
 /// description:
 ///
 /// ```
-/// use htmx_rust::{PathAndQuery, ResourceUrl, ResourceUrlAsText, UrlPattern};
+/// use htmx_rust::{ResourceUrl, ResourceUrlAsText, UrlPattern};
 ///
 /// #[derive(Debug, PartialEq)]
 /// pub struct DoctorAppointmentUrl { doctor: u64, appointment: u64 }
@@ -34,7 +32,7 @@ use crate::{UrlParameters, UrlPattern, url_pattern::UrlPatternTheCompilerAccepts
 /// }
 ///
 /// let url = DoctorAppointmentUrl { doctor: 7, appointment: 3 };
-/// assert_eq!(url.path_and_query(), Ok(PathAndQuery::from_static("/doctors/7/appointments/3")));
+/// assert_eq!(url.printed().as_str(), "/doctors/7/appointments/3");
 /// assert_eq!(DoctorAppointmentUrl::from_path("/doctors/7/appointments/3"), Some(url));
 /// assert_eq!(DoctorAppointmentUrl::from_path("/doctors/seven/appointments/3"), None);
 /// ```
@@ -94,14 +92,14 @@ use crate::{UrlParameters, UrlPattern, url_pattern::UrlPatternTheCompilerAccepts
 ///     fn parameters(&self) {}
 /// }
 ///
-/// let link_to_the_reports = ReportsUrl.path_and_query();
+/// let link_to_the_reports = ReportsUrl.printed();
 /// ```
 ///
 /// The same description names the parameters its URLs write in their query. A parameter whose
 /// type is an `Option` may be left out, and the URL prints its query as a form sends it:
 ///
 /// ```
-/// use htmx_rust::{PathAndQuery, ResourceUrl, ResourceUrlAsText, UrlPattern};
+/// use htmx_rust::{ResourceUrl, ResourceUrlAsText, UrlPattern};
 ///
 /// #[derive(Debug, PartialEq)]
 /// pub struct DoctorsUrl { name: Option<String>, page: Option<u64> }
@@ -124,7 +122,7 @@ use crate::{UrlParameters, UrlPattern, url_pattern::UrlPatternTheCompilerAccepts
 /// }
 ///
 /// let url = DoctorsUrl { name: Some("John Smith".to_owned()), page: Some(2) };
-/// assert_eq!(url.path_and_query(), Ok(PathAndQuery::from_static("/doctors?name=John+Smith&page=2")));
+/// assert_eq!(url.printed().as_str(), "/doctors?name=John+Smith&page=2");
 /// assert_eq!(
 ///     DoctorsUrl::from_path_and_query("/doctors", Some("page=2&name=John+Smith&mode=dark")),
 ///     Some(url)
@@ -160,7 +158,7 @@ use crate::{UrlParameters, UrlPattern, url_pattern::UrlPatternTheCompilerAccepts
 ///     }
 /// }
 ///
-/// let link_to_the_doctors = DoctorsUrl { name: None, surname: None }.path_and_query();
+/// let link_to_the_doctors = DoctorsUrl { name: None, surname: None }.printed();
 /// ```
 pub trait ResourceUrl: Sized {
     /// The types of the parameters of [`Self::URL_PATTERN`], in the order they are added to it.
@@ -177,11 +175,11 @@ pub trait ResourceUrl: Sized {
 
 /// The URLs of a URL type as text: read from a path and a query, and printed as one, both as
 /// [`ResourceUrl::URL_PATTERN`] says. The library implements it for every URL type, and a URL
-/// type cannot implement it another way. One that writes `path_and_query` in its
-/// [`ResourceUrl`] does not compile:
+/// type cannot implement it another way. One that writes `printed` in its [`ResourceUrl`] does
+/// not compile:
 ///
 /// ```compile_fail,E0407
-/// # use htmx_rust::{PathAndQuery, ResourceUrl, UrlLongerThanHttpHolds, UrlPattern};
+/// # use htmx_rust::{PrintedUrl, ResourceUrl, ResourceUrlAsText, UrlPattern};
 /// pub struct DoctorsUrl;
 ///
 /// impl ResourceUrl for DoctorsUrl {
@@ -195,8 +193,8 @@ pub trait ResourceUrl: Sized {
 ///
 ///     fn parameters(&self) {}
 ///
-///     fn path_and_query(&self) -> Result<PathAndQuery, UrlLongerThanHttpHolds> {
-///         Ok(PathAndQuery::from_static("/doctor"))
+///     fn printed(&self) -> PrintedUrl {
+///         unimplemented!("a URL type does not write what it prints")
 ///     }
 /// }
 /// ```
@@ -256,32 +254,41 @@ pub trait ResourceUrlAsText: ResourceUrl {
             .map(Self::from_parameters)
     }
 
-    /// The path of this URL and its query as a form sends it: what a link to it holds, and what
-    /// a request for it asks.
-    ///
-    /// `http` holds no path and query longer than 65,534 bytes, so a URL that prints more has
-    /// none. A request for such a URL is answered `414` before the controller, so the URL a
-    /// controller receives has one.
-    fn path_and_query(&self) -> Result<PathAndQuery, UrlLongerThanHttpHolds> {
+    /// What this URL prints: what a link to it holds, and what a request for it asks.
+    fn printed(&self) -> PrintedUrl {
         let mut printed = String::new();
         UrlPatternTheCompilerAccepts::of::<Self>().write(&self.parameters(), &mut printed);
-        PathAndQuery::try_from(printed).map_err(|_refused_for_its_length| UrlLongerThanHttpHolds)
+        PrintedUrl(printed)
     }
 }
 
 impl<UrlType: ResourceUrl> ResourceUrlAsText for UrlType {}
 
-/// A URL prints more than the 65,534 bytes `http` holds in a path and query, so it has no
-/// [`PathAndQuery`]. The library escapes all it prints, so its length is the one reason `http`
-/// refuses it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct UrlLongerThanHttpHolds;
+/// What a URL prints: its path, and its query as a form sends it. Only a URL type makes one,
+/// with [`ResourceUrlAsText::printed`], so it is no text an app wrote by hand:
+///
+/// ```compile_fail,E0423
+/// # use htmx_rust::PrintedUrl;
+/// let link_to_the_doctors = PrintedUrl("/doctor".to_owned());
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PrintedUrl(String);
 
-impl fmt::Display for UrlLongerThanHttpHolds {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .write_str("the URL prints more than the 65,534 bytes http holds in a path and query")
+impl PrintedUrl {
+    pub fn as_str(&self) -> &str {
+        &self.0
     }
 }
 
-impl Error for UrlLongerThanHttpHolds {}
+impl fmt::Display for PrintedUrl {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.0)
+    }
+}
+
+#[cfg(feature = "maud")]
+impl maud::Render for PrintedUrl {
+    fn render_to(&self, html: &mut String) {
+        self.0.render_to(html);
+    }
+}

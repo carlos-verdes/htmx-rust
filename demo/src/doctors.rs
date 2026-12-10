@@ -1,6 +1,6 @@
 use axum::http::request::Parts;
 use htmx_rust::{
-    Answer, Get, Html, Outlet, PathAndQuery, Related, Relation, Resource, ResourceUrl,
+    Answer, Get, Html, Outlet, PrintedUrl, Related, Relation, Resource, ResourceUrl,
     ResourceUrlAsText, UrlPattern, View,
 };
 use maud::html;
@@ -56,11 +56,9 @@ impl DoctorsUrl {
 }
 
 impl Related for Specialty {
-    fn get_related_url(&self, relation: Relation) -> Option<PathAndQuery> {
+    fn get_related_url(&self, relation: Relation) -> Option<PrintedUrl> {
         match relation {
-            self::DOCTORS => DoctorsUrl::of_first_page_of(Some(*self))
-                .path_and_query()
-                .ok(),
+            self::DOCTORS => Some(DoctorsUrl::of_first_page_of(Some(*self)).printed()),
             _ => None,
         }
     }
@@ -112,24 +110,18 @@ impl Resource for DoctorsFound {
 }
 
 impl DoctorsFound {
-    fn url_of_page(&self, page: PageNumber) -> Option<PathAndQuery> {
-        DoctorsUrl::of(self.searched.on_page(page))
-            .path_and_query()
-            .ok()
+    fn url_of_page(&self, page: PageNumber) -> PrintedUrl {
+        DoctorsUrl::of(self.searched.on_page(page)).printed()
     }
 }
 
 impl Related for DoctorsFound {
-    fn get_related_url(&self, relation: Relation) -> Option<PathAndQuery> {
+    fn get_related_url(&self, relation: Relation) -> Option<PrintedUrl> {
         let page = self.searched.page;
         match relation {
-            Relation::UP => HomeUrl.path_and_query().ok(),
-            Relation::NEXT if self.more_follow => {
-                page.next().and_then(|next| self.url_of_page(next))
-            }
-            Relation::PREVIOUS => page
-                .previous()
-                .and_then(|previous| self.url_of_page(previous)),
+            Relation::UP => Some(HomeUrl.printed()),
+            Relation::NEXT if self.more_follow => page.next().map(|next| self.url_of_page(next)),
+            Relation::PREVIOUS => page.previous().map(|previous| self.url_of_page(previous)),
             _ => None,
         }
     }
@@ -156,7 +148,7 @@ impl View for DoctorsFoundView {
             ul {
                 @for doctor in &found.doctors {
                     li {
-                        a href=[doctor.canonical_url().path_and_query().ok()] { (doctor.name) }
+                        a href=(doctor.canonical_url().printed()) { (doctor.name) }
                         ", " (doctor.specialty.name())
                     }
                 }

@@ -105,10 +105,7 @@ impl View for AppointmentsFoundView {
     }
 
     fn draw(&self, _outlet: &Outlet) -> Html {
-        Html::trusted(format!(
-            "<p>{}</p>",
-            self.0.canonical_url().path_and_query().unwrap()
-        ))
+        Html::trusted(format!("<p>{}</p>", self.0.canonical_url().printed()))
     }
 }
 
@@ -288,20 +285,14 @@ async fn another_spelling_of_the_path_answers_308_with_the_query_as_it_was_sent(
     assert_eq!(clinic.appointments_searched_for(), NO_SEARCH);
 }
 
-const MOST_BYTES_HTTP_HOLDS_IN_A_PATH_AND_QUERY: usize = 65_534;
-
-const APPOINTMENTS_OF_DOCTOR_7_AND_A_PATIENT: &str = "/doctors/7/appointments?patient=";
-
 #[tokio::test]
-async fn a_request_for_a_url_as_long_as_http_holds_reaches_the_controller() {
+async fn a_request_reaches_the_controller_however_long_the_url_it_reads_as_prints() {
     let clinic = Clinic::default();
-    let patient_that_fills_what_http_holds = "a".repeat(
-        MOST_BYTES_HTTP_HOLDS_IN_A_PATH_AND_QUERY - APPOINTMENTS_OF_DOCTOR_7_AND_A_PATIENT.len(),
-    );
+    let patient_that_prints_three_times_what_is_sent = "!".repeat(30_000);
 
     let response = answer_of_get(
         &app(&clinic),
-        &format!("{APPOINTMENTS_OF_DOCTOR_7_AND_A_PATIENT}{patient_that_fills_what_http_holds}"),
+        &format!("/doctors/7/appointments?patient={patient_that_prints_three_times_what_is_sent}"),
     )
     .await;
 
@@ -309,84 +300,10 @@ async fn a_request_for_a_url_as_long_as_http_holds_reaches_the_controller() {
     assert_eq!(
         clinic.appointments_searched_for(),
         [appointments_of_doctor_7(
-            Some(&patient_that_fills_what_http_holds),
+            Some(&patient_that_prints_three_times_what_is_sent),
             None
         )]
     );
-}
-
-#[tokio::test]
-async fn a_request_for_a_url_that_prints_more_than_http_holds_answers_414_and_calls_no_use_case() {
-    let clinic = Clinic::default();
-    let patient_that_prints_two_bytes_longer = format!(
-        "!{}",
-        "a".repeat(
-            MOST_BYTES_HTTP_HOLDS_IN_A_PATH_AND_QUERY
-                - APPOINTMENTS_OF_DOCTOR_7_AND_A_PATIENT.len()
-                - "!".len()
-        )
-    );
-
-    let response = answer_of_get(
-        &app(&clinic),
-        &format!("{APPOINTMENTS_OF_DOCTOR_7_AND_A_PATIENT}{patient_that_prints_two_bytes_longer}"),
-    )
-    .await;
-
-    assert_eq!(response.status(), StatusCode::URI_TOO_LONG);
-    assert_eq!(clinic.appointments_searched_for(), NO_SEARCH);
-}
-
-proptest! {
-    #[test]
-    fn a_request_answers_414_only_when_the_url_it_reads_as_prints_more_than_http_holds(
-        end_of_the_patient in "[a!é]{0,8}",
-        bytes_the_request_is_short_of_what_http_holds in 0_usize..=24,
-    ) {
-        let clinic = Clinic::default();
-        let runtime = tokio::runtime::Builder::new_current_thread().build().unwrap();
-        let patient = format!(
-            "{}{end_of_the_patient}",
-            "a".repeat(
-                MOST_BYTES_HTTP_HOLDS_IN_A_PATH_AND_QUERY
-                    - APPOINTMENTS_OF_DOCTOR_7_AND_A_PATIENT.len()
-                    - end_of_the_patient.len()
-                    - bytes_the_request_is_short_of_what_http_holds
-            )
-        );
-        let request = format!("{APPOINTMENTS_OF_DOCTOR_7_AND_A_PATIENT}{patient}");
-        let bytes_the_url_prints = request.len()
-            + end_of_the_patient.matches('!').count() * ("%21".len() - "!".len())
-            + end_of_the_patient.matches('é').count() * ("%C3%A9".len() - "é".len());
-
-        let response = runtime.block_on(answer_of_get(&app(&clinic), &request));
-
-        if bytes_the_url_prints > MOST_BYTES_HTTP_HOLDS_IN_A_PATH_AND_QUERY {
-            prop_assert_eq!(response.status(), StatusCode::URI_TOO_LONG);
-            prop_assert_eq!(clinic.appointments_searched_for(), NO_SEARCH);
-        } else {
-            prop_assert_eq!(response.status(), StatusCode::OK);
-            prop_assert_eq!(
-                clinic.appointments_searched_for(),
-                [appointments_of_doctor_7(Some(&patient), None)]
-            );
-        }
-    }
-}
-
-#[tokio::test]
-async fn a_parameter_the_url_type_does_not_name_is_no_part_of_what_the_url_prints_however_long() {
-    let clinic = Clinic::default();
-    let longer_printed_than_http_holds =
-        "!".repeat(MOST_BYTES_HTTP_HOLDS_IN_A_PATH_AND_QUERY / "%21".len() + 1);
-
-    let response = answer_of_get(
-        &app(&clinic),
-        &format!("/doctors/7/appointments?mode={longer_printed_than_http_holds}&page=2"),
-    )
-    .await;
-
-    assert_eq!(response.status(), StatusCode::OK);
 }
 
 struct AppointmentsOfADayUrl {
@@ -433,10 +350,7 @@ impl View for AppointmentsOfADayView {
     }
 
     fn draw(&self, _outlet: &Outlet) -> Html {
-        Html::trusted(format!(
-            "<p>{}</p>",
-            self.0.canonical_url().path_and_query().unwrap()
-        ))
+        Html::trusted(format!("<p>{}</p>", self.0.canonical_url().printed()))
     }
 }
 

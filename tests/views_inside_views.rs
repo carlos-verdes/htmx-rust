@@ -14,8 +14,8 @@ use axum::{
 };
 use htmx_rust::{
     Answer, DrawViewsInsideOneAnother, Get, Html, MOST_VIEWS_ONE_INSIDE_ANOTHER, Outlet,
-    PathAndQuery, Related, Relation, Resource, ResourceUrl, ResourceUrlAsText, UrlPattern,
-    UrlRoutes, View,
+    PrintedUrl, Related, Relation, Resource, ResourceUrl, ResourceUrlAsText, UrlPattern, UrlRoutes,
+    View,
 };
 use proptest::prelude::*;
 use tower::ServiceExt;
@@ -218,9 +218,9 @@ struct Doctor {
 }
 
 impl Related for Doctor {
-    fn get_related_url(&self, relation: Relation) -> Option<PathAndQuery> {
+    fn get_related_url(&self, relation: Relation) -> Option<PrintedUrl> {
         match relation {
-            Relation::UP if !self.only_visits_the_clinic => HomeUrl.path_and_query().ok(),
+            Relation::UP if !self.only_visits_the_clinic => Some(HomeUrl.printed()),
             _ => None,
         }
     }
@@ -307,14 +307,13 @@ struct DoctorAppointment {
 }
 
 impl Related for DoctorAppointment {
-    fn get_related_url(&self, relation: Relation) -> Option<PathAndQuery> {
+    fn get_related_url(&self, relation: Relation) -> Option<PrintedUrl> {
         match relation {
             Relation::UP => Some(
                 DoctorUrl {
                     doctor: self.doctor,
                 }
-                .path_and_query()
-                .unwrap(),
+                .printed(),
             ),
             _ => None,
         }
@@ -349,13 +348,12 @@ struct FolderUrl {
     shelf: Option<String>,
 }
 
-fn folder_url(name: &str) -> PathAndQuery {
+fn folder_url(name: &str) -> PrintedUrl {
     FolderUrl {
         name: name.to_owned(),
         shelf: None,
     }
-    .path_and_query()
-    .unwrap()
+    .printed()
 }
 
 fn folder_asked_for(name: &str, shelf: Option<&str>) -> String {
@@ -409,7 +407,7 @@ impl Get for FolderUrl {
 #[derive(Clone)]
 struct Folder {
     name: String,
-    is_in: Option<PathAndQuery>,
+    is_in: Option<PrintedUrl>,
     is_closed: bool,
 }
 
@@ -421,7 +419,7 @@ fn closed_folder(name: &str) -> Folder {
     }
 }
 
-fn folder_in(name: &str, is_in: PathAndQuery) -> Folder {
+fn folder_in(name: &str, is_in: PrintedUrl) -> Folder {
     Folder {
         name: name.to_owned(),
         is_in: Some(is_in),
@@ -442,17 +440,16 @@ fn folders_numbered_from_1_each_in_the_one_before(folders: usize) -> Vec<Folder>
         .collect()
 }
 
-fn url_of_a_view_that_draws_nothing_of_what_is_inside_it() -> PathAndQuery {
+fn url_of_a_view_that_draws_nothing_of_what_is_inside_it() -> PrintedUrl {
     DoctorAppointmentUrl {
         doctor: 7,
         appointment: 3,
     }
-    .path_and_query()
-    .unwrap()
+    .printed()
 }
 
 impl Related for Folder {
-    fn get_related_url(&self, relation: Relation) -> Option<PathAndQuery> {
+    fn get_related_url(&self, relation: Relation) -> Option<PrintedUrl> {
         match relation {
             Relation::UP => self.is_in.clone(),
             _ => None,
@@ -918,7 +915,7 @@ async fn a_folder_inside_itself_answers_500_once_the_most_views_are_drawn() {
 async fn an_up_the_app_routes_nothing_to_answers_what_the_app_answers_there() {
     let app = app_of(&Clinic::with_folders([folder_in(
         "old",
-        UrlTheAppRoutesNothingTo.path_and_query().unwrap(),
+        UrlTheAppRoutesNothingTo.printed(),
     )]));
 
     assert_eq!(
@@ -929,6 +926,16 @@ async fn an_up_the_app_routes_nothing_to_answers_what_the_app_answers_there() {
         status_and_html_answered_to_get(&app, "/archive").await.0,
         StatusCode::NOT_FOUND
     );
+}
+
+#[tokio::test]
+async fn an_up_that_prints_more_than_http_holds_in_a_uri_answers_500() {
+    let app = app_of(&Clinic::with_folders([folder_in(
+        "lost",
+        folder_url(&"a".repeat(70_000)),
+    )]));
+
+    assert_get_answers_500_with_nothing_drawn(&app, "/folders/lost").await;
 }
 
 #[tokio::test]
@@ -1020,7 +1027,7 @@ proptest! {
             name: name_of_the_folder_around.clone(),
             shelf: its_shelf.clone(),
         };
-        let clinic = Clinic::with_folders([folder_in("inner", url_of_the_folder_around.path_and_query().unwrap())]);
+        let clinic = Clinic::with_folders([folder_in("inner", url_of_the_folder_around.printed())]);
         let app = app_of(&clinic);
 
         answered(html_answered_to_get(&app, "/folders/inner?shelf=sent"));

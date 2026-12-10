@@ -1,6 +1,4 @@
-use http::uri::PathAndQuery;
-
-use crate::Relation;
+use crate::{PrintedUrl, Relation};
 
 /// What a use case returned, a resource or an error, or any part of it gives its related URLs:
 /// the next page of what a search found, the doctor of an appointment, the doctors of each
@@ -8,7 +6,7 @@ use crate::Relation;
 /// the state allows it.
 ///
 /// ```
-/// use htmx_rust::{PathAndQuery, Related, Relation, ResourceUrl, ResourceUrlAsText, UrlPattern};
+/// use htmx_rust::{PrintedUrl, Related, Relation, ResourceUrl, ResourceUrlAsText, UrlPattern};
 ///
 /// pub struct DoctorUrl { doctor: u64 }
 ///
@@ -45,12 +43,12 @@ use crate::Relation;
 /// pub struct DoctorAppointment { doctor: u64, next_of_its_doctor: Option<u64> }
 ///
 /// impl Related for DoctorAppointment {
-///     fn get_related_url(&self, relation: Relation) -> Option<PathAndQuery> {
+///     fn get_related_url(&self, relation: Relation) -> Option<PrintedUrl> {
 ///         match relation {
-///             Relation::UP => DoctorUrl { doctor: self.doctor }.path_and_query().ok(),
+///             Relation::UP => Some(DoctorUrl { doctor: self.doctor }.printed()),
 ///             Relation::NEXT => self
 ///                 .next_of_its_doctor
-///                 .and_then(|appointment| AppointmentUrl { appointment }.path_and_query().ok()),
+///                 .map(|appointment| AppointmentUrl { appointment }.printed()),
 ///             _ => None,
 ///         }
 ///     }
@@ -59,7 +57,7 @@ use crate::Relation;
 /// let last_appointment_of_doctor_7 = DoctorAppointment { doctor: 7, next_of_its_doctor: None };
 ///
 /// let up = last_appointment_of_doctor_7.get_related_url(Relation::UP);
-/// assert_eq!(up, Some(PathAndQuery::from_static("/doctors/7")));
+/// assert_eq!(up, Some(DoctorUrl { doctor: 7 }.printed()));
 /// assert_eq!(last_appointment_of_doctor_7.get_related_url(Relation::NEXT), None);
 /// ```
 ///
@@ -77,7 +75,7 @@ use crate::Relation;
 pub trait Related {
     /// The URL that is `relation` to what gives it, made from its URL type, when it has that
     /// relation and its state allows one.
-    fn get_related_url(&self, relation: Relation) -> Option<PathAndQuery> {
+    fn get_related_url(&self, relation: Relation) -> Option<PrintedUrl> {
         let _ = relation;
         None
     }

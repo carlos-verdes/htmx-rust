@@ -1,4 +1,4 @@
-use htmx_rust::{PathAndQuery, Related, Relation, ResourceUrl, ResourceUrlAsText, UrlPattern};
+use htmx_rust::{PrintedUrl, Related, Relation, ResourceUrl, ResourceUrlAsText, UrlPattern};
 
 macro_rules! a_url_type_with_one_number_at {
     ($url_type:ident, $path:expr) => {
@@ -55,9 +55,9 @@ impl ResourceUrl for DoctorsUrl {
 struct Doctor;
 
 impl Related for Doctor {
-    fn get_related_url(&self, relation: Relation) -> Option<PathAndQuery> {
+    fn get_related_url(&self, relation: Relation) -> Option<PrintedUrl> {
         match relation {
-            Relation::UP => DoctorsUrl.path_and_query().ok(),
+            Relation::UP => Some(DoctorsUrl.printed()),
             _ => None,
         }
     }
@@ -84,27 +84,29 @@ const APPOINTMENT_3_OF_DOCTOR_7: DoctorAppointment = DoctorAppointment {
 };
 
 impl Related for DoctorAppointment {
-    fn get_related_url(&self, relation: Relation) -> Option<PathAndQuery> {
+    fn get_related_url(&self, relation: Relation) -> Option<PrintedUrl> {
         match relation {
-            Relation::UP => DoctorUrl {
-                number: self.doctor,
-            }
-            .path_and_query()
-            .ok(),
+            Relation::UP => Some(
+                DoctorUrl {
+                    number: self.doctor,
+                }
+                .printed(),
+            ),
             Relation::NEXT => self
                 .next_of_its_doctor
-                .and_then(|number| AppointmentUrl { number }.path_and_query().ok()),
-            crate::CANCEL if !self.is_cancelled => AppointmentCancellationUrl {
-                number: self.number,
-            }
-            .path_and_query()
-            .ok(),
+                .map(|number| AppointmentUrl { number }.printed()),
+            crate::CANCEL if !self.is_cancelled => Some(
+                AppointmentCancellationUrl {
+                    number: self.number,
+                }
+                .printed(),
+            ),
             _ => None,
         }
     }
 }
 
-fn printed(url: Option<PathAndQuery>) -> Option<String> {
+fn printed(url: Option<PrintedUrl>) -> Option<String> {
     url.map(|url| url.to_string())
 }
 
@@ -142,11 +144,11 @@ fn one_resource_gives_two_relations_whose_urls_are_of_different_url_types() {
 
     assert_eq!(
         appointment_followed_by_another.get_related_url(Relation::UP),
-        Some(DoctorUrl { number: 7 }.path_and_query().unwrap())
+        Some(DoctorUrl { number: 7 }.printed())
     );
     assert_eq!(
         appointment_followed_by_another.get_related_url(Relation::NEXT),
-        Some(AppointmentUrl { number: 4 }.path_and_query().unwrap())
+        Some(AppointmentUrl { number: 4 }.printed())
     );
 }
 

@@ -1,6 +1,6 @@
 use axum::http::request::Parts;
 use htmx_rust::{
-    Answer, Get, Html, Outlet, PathAndQuery, Related, Relation, Resource, ResourceUrl,
+    Answer, Get, Html, Outlet, PrintedUrl, Related, Relation, Resource, ResourceUrl,
     ResourceUrlAsText, UrlPattern, View,
 };
 use maud::{DOCTYPE, Markup, PreEscaped, html};
@@ -53,9 +53,9 @@ impl Resource for Home {
 }
 
 impl Related for Home {
-    fn get_related_url(&self, relation: Relation) -> Option<PathAndQuery> {
+    fn get_related_url(&self, relation: Relation) -> Option<PrintedUrl> {
         match relation {
-            doctors::DOCTORS => DoctorsUrl::of_first_page_of(None).path_and_query().ok(),
+            doctors::DOCTORS => Some(DoctorsUrl::of_first_page_of(None).printed()),
             _ => None,
         }
     }
@@ -98,7 +98,7 @@ impl View for HomeView {
                 }
                 body {
                     header {
-                        a href=[home.canonical_url().path_and_query().ok()] { (home.clinic) }
+                        a href=(home.canonical_url().printed()) { (home.clinic) }
                         (links_to_each_search_of(home))
                     }
                     main {
