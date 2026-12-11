@@ -1,9 +1,4 @@
-use std::{
-    error::Error,
-    fmt::{self, Display, Write},
-};
-
-use axum::http::Uri;
+use std::fmt;
 
 use crate::{UrlParameters, UrlPattern, url_pattern::UrlPatternTheCompilerAccepts};
 
@@ -37,7 +32,7 @@ use crate::{UrlParameters, UrlPattern, url_pattern::UrlPatternTheCompilerAccepts
 /// }
 ///
 /// let url = DoctorAppointmentUrl { doctor: 7, appointment: 3 };
-/// assert_eq!(url.display().to_string(), "/doctors/7/appointments/3");
+/// assert_eq!(url.printed().as_str(), "/doctors/7/appointments/3");
 /// assert_eq!(DoctorAppointmentUrl::from_path("/doctors/7/appointments/3"), Some(url));
 /// assert_eq!(DoctorAppointmentUrl::from_path("/doctors/seven/appointments/3"), None);
 /// ```
@@ -97,7 +92,7 @@ use crate::{UrlParameters, UrlPattern, url_pattern::UrlPatternTheCompilerAccepts
 ///     fn parameters(&self) {}
 /// }
 ///
-/// let link_to_the_reports = ReportsUrl.display().to_string();
+/// let link_to_the_reports = ReportsUrl.printed();
 /// ```
 ///
 /// The same description names the parameters its URLs write in their query. A parameter whose
@@ -127,7 +122,7 @@ use crate::{UrlParameters, UrlPattern, url_pattern::UrlPatternTheCompilerAccepts
 /// }
 ///
 /// let url = DoctorsUrl { name: Some("John Smith".to_owned()), page: Some(2) };
-/// assert_eq!(url.display().to_string(), "/doctors?name=John+Smith&page=2");
+/// assert_eq!(url.printed().as_str(), "/doctors?name=John+Smith&page=2");
 /// assert_eq!(
 ///     DoctorsUrl::from_path_and_query("/doctors", Some("page=2&name=John+Smith&mode=dark")),
 ///     Some(url)
@@ -163,7 +158,7 @@ use crate::{UrlParameters, UrlPattern, url_pattern::UrlPatternTheCompilerAccepts
 ///     }
 /// }
 ///
-/// let link_to_the_doctors = DoctorsUrl { name: None, surname: None }.display().to_string();
+/// let link_to_the_doctors = DoctorsUrl { name: None, surname: None }.printed();
 /// ```
 pub trait ResourceUrl: Sized {
     /// The types of the parameters of [`Self::URL_PATTERN`], in the order they are added to it.
@@ -178,13 +173,13 @@ pub trait ResourceUrl: Sized {
     fn parameters(&self) -> <Self::Parameters as UrlParameters>::Borrowed<'_>;
 }
 
-/// The URLs of a URL type as text: read from a path and a query, and printed, both as [`ResourceUrl::URL_PATTERN`]
-/// says. The library implements it for every URL type, and a URL type cannot implement it
-/// another way. One that writes `display` in its [`ResourceUrl`] does not compile:
+/// The URLs of a URL type as text: read from a path and a query, and printed as one, both as
+/// [`ResourceUrl::URL_PATTERN`] says. The library implements it for every URL type, and a URL
+/// type cannot implement it another way. One that writes `printed` in its [`ResourceUrl`] does
+/// not compile:
 ///
 /// ```compile_fail,E0407
-/// # use std::fmt::Display;
-/// # use htmx_rust::{ResourceUrl, UrlPattern};
+/// # use htmx_rust::{PrintedUrl, ResourceUrl, ResourceUrlAsText, UrlPattern};
 /// pub struct DoctorsUrl;
 ///
 /// impl ResourceUrl for DoctorsUrl {
@@ -198,8 +193,8 @@ pub trait ResourceUrl: Sized {
 ///
 ///     fn parameters(&self) {}
 ///
-///     fn display(&self) -> impl Display {
-///         "/doctor"
+///     fn printed(&self) -> PrintedUrl {
+///         unimplemented!("a URL type does not write what it prints")
 ///     }
 /// }
 /// ```
@@ -217,23 +212,6 @@ pub trait ResourceUrl: Sized {
 ///     // ...
 ///     fn from_path(path: &str) -> Option<Self> {
 ///         (path == "/doctor").then_some(Self)
-///     }
-/// }
-/// ```
-///
-/// Nor one that writes `prints_its_path_as`:
-///
-/// ```compile_fail,E0407
-/// # use htmx_rust::{ResourceUrl, UrlPattern};
-/// # pub struct DoctorsUrl;
-/// impl ResourceUrl for DoctorsUrl {
-///     # type Parameters = ();
-///     # const URL_PATTERN: UrlPattern = UrlPattern::ROOT.segment("doctors");
-///     # fn from_parameters((): ()) -> Self { Self }
-///     # fn parameters(&self) {}
-///     // ...
-///     fn prints_its_path_as(&self, path: &str) -> bool {
-///         path == "/doctor"
 ///     }
 /// }
 /// ```
@@ -276,151 +254,41 @@ pub trait ResourceUrlAsText: ResourceUrl {
             .map(Self::from_parameters)
     }
 
-    /// What this URL prints, in a link for example: its path, and its query as a form sends
-    /// it.
-    fn display(&self) -> impl Display {
-        UrlText(self)
-    }
-
-    /// Whether this URL prints `path` as its path, character for character: the doctor's URL
-    /// that prints `/doctors/7` does not print `/doctors/007`, which reads as the same URL.
-    fn prints_its_path_as(&self, path: &str) -> bool {
-        let mut path_not_yet_printed = PathNotYetPrinted(path);
-        write!(path_not_yet_printed, "{}", path_text(self)).is_ok()
-            && path_not_yet_printed.0.is_empty()
+    /// What this URL prints: what a link to it holds, and what a request for it asks.
+    fn printed(&self) -> PrintedUrl {
+        let mut printed = String::new();
+        UrlPatternTheCompilerAccepts::of::<Self>().write(&self.parameters(), &mut printed);
+        PrintedUrl(printed)
     }
 }
 
 impl<UrlType: ResourceUrl> ResourceUrlAsText for UrlType {}
 
-/// What is left of a path after the text written so far, which is an error when the path does
-/// not go on with that text.
-struct PathNotYetPrinted<'path>(&'path str);
+/// What a URL prints: its path, and its query as a form sends it. Only a URL type makes one,
+/// with [`ResourceUrlAsText::printed`], so it is no text an app wrote by hand:
+///
+/// ```compile_fail,E0423
+/// # use htmx_rust::PrintedUrl;
+/// let link_to_the_doctors = PrintedUrl("/doctor".to_owned());
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PrintedUrl(String);
 
-impl Write for PathNotYetPrinted<'_> {
-    fn write_str(&mut self, printed: &str) -> fmt::Result {
-        self.0 = self.0.strip_prefix(printed).ok_or(fmt::Error)?;
-        Ok(())
+impl PrintedUrl {
+    pub fn as_str(&self) -> &str {
+        &self.0
     }
 }
 
-struct UrlText<'url, UrlType>(&'url UrlType);
-
-impl<UrlType: ResourceUrl> Display for UrlText<'_, UrlType> {
+impl fmt::Display for PrintedUrl {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        UrlPatternTheCompilerAccepts::of::<UrlType>().write(&self.0.parameters(), formatter)
+        formatter.write_str(&self.0)
     }
 }
 
-/// What `url` prints before its query.
-pub(crate) fn path_text<UrlType: ResourceUrl>(url: &UrlType) -> impl Display {
-    fmt::from_fn(|formatter| {
-        UrlPatternTheCompilerAccepts::of::<UrlType>().write_path(&url.parameters(), formatter)
-    })
-}
-
-/// A URL that no longer says its URL type: what one function gives for relations whose URLs
-/// are of different URL types ([`Related`](crate::Related)). It prints what the URL it was made
-/// from prints, in a link for example.
-///
-/// ```
-/// use htmx_rust::{ResourceUrl, UntypedUrl, UrlPattern};
-///
-/// pub struct DoctorUrl { doctor: u64 }
-///
-/// impl ResourceUrl for DoctorUrl {
-///     type Parameters = (u64,);
-///
-///     const URL_PATTERN: UrlPattern<(u64,)> = UrlPattern::ROOT.segment("doctors").parameter::<u64>();
-///
-///     fn from_parameters((doctor,): (u64,)) -> Self {
-///         Self { doctor }
-///     }
-///
-///     fn parameters(&self) -> (&u64,) {
-///         (&self.doctor,)
-///     }
-/// }
-///
-/// let url: UntypedUrl = DoctorUrl { doctor: 7 }.into();
-/// assert_eq!(url.to_string(), "/doctors/7");
-/// ```
-///
-/// One made from a URL that fails to print, because a parameter of it does, fails to print too.
-///
-/// It is made only from a URL type, so no URL is written by hand. One made from text does not
-/// compile:
-///
-/// ```compile_fail,E0277
-/// # use htmx_rust::UntypedUrl;
-/// let url: UntypedUrl = "/doctors/7".into();
-/// ```
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct UntypedUrl {
-    printed: Result<String, fmt::Error>,
-}
-
-impl<UrlType: ResourceUrl> From<UrlType> for UntypedUrl {
-    fn from(url: UrlType) -> Self {
-        let mut printed = String::new();
-        Self {
-            printed: write!(printed, "{}", url.display()).map(|()| printed),
-        }
+#[cfg(feature = "maud")]
+impl maud::Render for PrintedUrl {
+    fn render_to(&self, html: &mut String) {
+        self.0.render_to(html);
     }
 }
-
-impl Display for UntypedUrl {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(self.printed.as_ref().map_err(|fmt::Error| fmt::Error)?)
-    }
-}
-
-/// The URI of a request for this URL, such as the one the library makes for an `up`.
-///
-/// ```
-/// use axum::http::Uri;
-/// use htmx_rust::{ResourceUrl, UntypedUrl, UrlPattern};
-///
-/// pub struct DoctorUrl { doctor: u64 }
-///
-/// impl ResourceUrl for DoctorUrl {
-///     type Parameters = (u64,);
-///
-///     const URL_PATTERN: UrlPattern<(u64,)> = UrlPattern::ROOT.segment("doctors").parameter::<u64>();
-///
-///     fn from_parameters((doctor,): (u64,)) -> Self {
-///         Self { doctor }
-///     }
-///
-///     fn parameters(&self) -> (&u64,) {
-///         (&self.doctor,)
-///     }
-/// }
-///
-/// let url: UntypedUrl = DoctorUrl { doctor: 7 }.into();
-/// assert_eq!(Uri::try_from(&url).unwrap(), Uri::from_static("/doctors/7"));
-/// ```
-impl TryFrom<&UntypedUrl> for Uri {
-    type Error = UrlThatPrintsNoUri;
-
-    fn try_from(url: &UntypedUrl) -> Result<Self, UrlThatPrintsNoUri> {
-        url.printed
-            .as_ref()
-            .ok()
-            .and_then(|printed| printed.parse().ok())
-            .ok_or(UrlThatPrintsNoUri)
-    }
-}
-
-/// An [`UntypedUrl`] gives no URI: the URL it was made from fails to print, or prints what is
-/// no URI.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct UrlThatPrintsNoUri;
-
-impl Display for UrlThatPrintsNoUri {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str("the URL fails to print, or prints what is no URI")
-    }
-}
-
-impl Error for UrlThatPrintsNoUri {}

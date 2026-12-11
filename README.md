@@ -26,7 +26,7 @@ REST describes the web of pages, links and forms. htmx-rust holds an app to its 
 | **Identification of resources** | Every resource is found at a URL, and a URL always shows the same thing, on a click and on a refresh. |
 | **Manipulation through representations** | The server sends HTML: the resource itself, ready to show, not data for the browser to assemble. |
 | **Self-descriptive messages** | Real status codes. A missing resource is a 404 drawn where the resource would have been. |
-| **Hypermedia as the engine of application state** | Plain `<a href>` links and plain forms. A resource gives its own links, each with a relation and only when its state allows it, and no URL is written by hand. |
+| **Hypermedia as the engine of application state** | Plain `<a href>` links and plain forms. A resource gives its own links, each with a relation and only when its state allows it, and an app makes its URLs from its URL types, not by hand. |
 | **Cache** | One URL can answer with the whole document or with one part of it; every response says so (`Vary`), so caches stay correct. |
 | **Code on demand** (optional) | htmx is an enhancement. Every link and form works without JavaScript. |
 

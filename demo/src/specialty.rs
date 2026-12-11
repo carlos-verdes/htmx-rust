@@ -1,6 +1,4 @@
-use std::fmt::Display;
-
-use htmx_rust::UrlParameter;
+use htmx_rust::{UrlParameter, UrlParameterText};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Specialty {
@@ -36,7 +34,7 @@ impl UrlParameter for Specialty {
             .find(|specialty| specialty.text_in_a_url() == text)
     }
 
-    fn url_text(&self) -> impl Display {
-        self.text_in_a_url()
+    fn url_text(&self) -> UrlParameterText<'_> {
+        self.text_in_a_url().into()
     }
 }

@@ -90,7 +90,7 @@ async fn canonical_url_of_what_the_search_at_finds(clinic: &Clinic, url: &str) -
     let url_of_the_search =
         DoctorsUrl::from_path_and_query(request.uri.path(), request.uri.query()).unwrap();
     let found = url_of_the_search.get(&request, clinic).await;
-    found.canonical_url().display().to_string()
+    found.canonical_url().printed().to_string()
 }
 
 fn text_drawn_in<'html>(html: &'html str, element: &str) -> Option<&'html str> {
@@ -403,7 +403,7 @@ async fn page_zero_answers_404() {
 fn url_of_the_search(specialty: Option<Specialty>, page: u64) -> String {
     let page = PageNumber::from_url_text(&page.to_string()).unwrap();
     DoctorsUrl::of(DoctorsSearch { specialty, page })
-        .display()
+        .printed()
         .to_string()
 }
 

@@ -243,6 +243,7 @@ name = "htmx-rust"
 version = "0.0.2"
 dependencies = [
  "axum",
+ "itoa",
  "maud",
  "percent-encoding",
  "proptest",

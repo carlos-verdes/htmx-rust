@@ -105,7 +105,7 @@ impl View for AppointmentsFoundView {
     }
 
     fn draw(&self, _outlet: &Outlet) -> Html {
-        Html::trusted(format!("<p>{}</p>", self.0.canonical_url().display()))
+        Html::trusted(format!("<p>{}</p>", self.0.canonical_url().printed()))
     }
 }
 
@@ -285,6 +285,27 @@ async fn another_spelling_of_the_path_answers_308_with_the_query_as_it_was_sent(
     assert_eq!(clinic.appointments_searched_for(), NO_SEARCH);
 }
 
+#[tokio::test]
+async fn a_request_reaches_the_controller_however_long_the_url_it_reads_as_prints() {
+    let clinic = Clinic::default();
+    let patient_that_prints_three_times_what_is_sent = "!".repeat(30_000);
+
+    let response = answer_of_get(
+        &app(&clinic),
+        &format!("/doctors/7/appointments?patient={patient_that_prints_three_times_what_is_sent}"),
+    )
+    .await;
+
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        clinic.appointments_searched_for(),
+        [appointments_of_doctor_7(
+            Some(&patient_that_prints_three_times_what_is_sent),
+            None
+        )]
+    );
+}
+
 struct AppointmentsOfADayUrl {
     day: String,
 }
@@ -329,7 +350,7 @@ impl View for AppointmentsOfADayView {
     }
 
     fn draw(&self, _outlet: &Outlet) -> Html {
-        Html::trusted(format!("<p>{}</p>", self.0.canonical_url().display()))
+        Html::trusted(format!("<p>{}</p>", self.0.canonical_url().printed()))
     }
 }
 

@@ -16,6 +16,7 @@ maud = ["dep:maud"]
 
 [dependencies]
 axum = { version = "0.8", default-features = false, features = ["original-uri"] }
+itoa = "1"
 maud = { version = "0.27", optional = true }
 percent-encoding = "2"
 

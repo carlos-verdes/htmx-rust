@@ -1,8 +1,4 @@
-use std::{
-    any::type_name,
-    fmt::{self, Write},
-    marker::PhantomData,
-};
+use std::{any::type_name, fmt, marker::PhantomData};
 
 use crate::{
     ResourceUrl,
@@ -258,32 +254,24 @@ impl<Parameters: UrlParameters> UrlPatternTheCompilerAccepts<Parameters> {
 
     /// Writes the path of this pattern with each parameter in its place, and its query after
     /// it.
-    pub(crate) fn write(
-        &self,
-        parameters: &Parameters::Borrowed<'_>,
-        output: &mut fmt::Formatter<'_>,
-    ) -> fmt::Result {
-        self.write_path(parameters, output)?;
+    pub(crate) fn write(&self, parameters: &Parameters::Borrowed<'_>, output: &mut String) {
+        self.write_path(parameters, output);
         let Some(query_parameters) = self.0.query_parameters else {
-            return Ok(());
+            return;
         };
         let mut query = PrintedQuery::new(output);
         query_parameters.write_each_in_the_order_added(
             &mut |NamedQueryParameter { name, position }| {
-                Parameters::write_parameter_at(parameters, position, query.parameter(name))
+                Parameters::write_parameter_at(parameters, position, query.parameter(name));
             },
-        )
+        );
     }
 
     /// Writes the path of this pattern with each parameter in its place.
-    pub(crate) fn write_path(
-        &self,
-        parameters: &Parameters::Borrowed<'_>,
-        output: &mut fmt::Formatter<'_>,
-    ) -> fmt::Result {
+    pub(crate) fn write_path(&self, parameters: &Parameters::Borrowed<'_>, output: &mut String) {
         self.write_path_with_each_parameter_written_by(output, &mut |position, output| {
-            Parameters::write_parameter_at(parameters, position, PrintedSegment::new(output))
-        })
+            Parameters::write_parameter_at(parameters, position, PrintedSegment(output));
+        });
     }
 }
 
@@ -292,22 +280,20 @@ impl<Parameters> UrlPatternTheCompilerAccepts<Parameters> {
     /// parameter at each position goes.
     pub(crate) fn write_path_with_each_parameter_written_by(
         &self,
-        output: &mut fmt::Formatter<'_>,
-        write_parameter_at: &mut impl FnMut(
-            PositionAmongTheParameters,
-            &mut fmt::Formatter<'_>,
-        ) -> fmt::Result,
-    ) -> fmt::Result {
+        output: &mut String,
+        write_parameter_at: &mut impl FnMut(PositionAmongTheParameters, &mut String),
+    ) {
         let Some(segments) = &self.0.segments else {
-            return output.write_char('/');
+            output.push('/');
+            return;
         };
         segments.write_each_in_the_order_added(&mut |segment| {
-            output.write_char('/')?;
+            output.push('/');
             match segment {
-                UrlPathSegment::Text(text) => PrintedSegment::new(output).print(Some(text)),
+                UrlPathSegment::Text(text) => PrintedSegment(output).print_text(text),
                 UrlPathSegment::Parameter { position } => write_parameter_at(position, output),
             }
-        })
+        });
     }
 }
 
@@ -377,27 +363,23 @@ macro_rules! a_url_pattern_takes_up_to_these_parameters {
                 ($($before,)* $last,): &Self::Borrowed<'_>,
                 position: PositionAmongTheParameters,
                 output: impl PrintsAParameter,
-            ) -> fmt::Result {
+            ) {
                 $(if position == PositionAmongTheParameters($position) {
                     return output.print($before.text_to_write());
                 })*
                 if position == PositionAmongTheParameters($last_position) {
-                    return output.print($last.text_to_write());
+                    output.print($last.text_to_write());
                 }
-                Ok(())
             }
 
-            fn write_type_name_of_parameter_at(
+            fn type_name_of_parameter_at(
                 position: PositionAmongTheParameters,
-                output: &mut impl Write,
-            ) -> fmt::Result {
+            ) -> Option<&'static str> {
                 $(if position == PositionAmongTheParameters($position) {
-                    return output.write_str(type_name::<$before>());
+                    return Some(type_name::<$before>());
                 })*
-                if position == PositionAmongTheParameters($last_position) {
-                    return output.write_str(type_name::<$last>());
-                }
-                Ok(())
+                (position == PositionAmongTheParameters($last_position))
+                    .then(type_name::<$last>)
             }
         }
 
@@ -412,7 +394,7 @@ a_url_pattern_takes_up_to_these_parameters!(; (A, 0), (B, 1), (C, 2), (D, 3));
 
 #[cfg(test)]
 mod tests {
-    use std::{collections::HashSet, fmt};
+    use std::collections::HashSet;
 
     use proptest::prelude::*;
 
@@ -507,7 +489,8 @@ mod tests {
             prop_assume!(!pattern.holds_a_text_segment_that_is_empty_or_dots());
             let pattern = UrlPatternTheCompilerAccepts(pattern);
 
-            let printed = fmt::from_fn(|output| pattern.write(&(), output)).to_string();
+            let mut printed = String::new();
+            pattern.write(&(), &mut printed);
 
             prop_assert_eq!(pattern.parameters_in(&printed, None), Some(()));
         }

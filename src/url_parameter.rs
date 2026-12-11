@@ -1,8 +1,4 @@
-use std::{
-    borrow::Cow,
-    fmt::{self, Display, Write},
-    num::NonZero,
-};
+use std::{borrow::Cow, num::NonZero};
 
 /// The type of a parameter of a URL: it says how a parameter is read from text and how it is
 /// printed as text. The text is plain: the library escapes it for the place it goes, a segment
@@ -20,40 +16,117 @@ pub trait UrlParameter: Sized + 'static {
     fn from_url_text(text: &str) -> Option<Self>;
 
     /// What this parameter prints in its place.
-    fn url_text(&self) -> impl Display;
+    fn url_text(&self) -> UrlParameterText<'_>;
 }
 
-macro_rules! an_integer_is_a_url_parameter {
-    ($($integer:ty),+) => {$(
+/// The text of a parameter of a URL, as plain as the parameter holds it: made from text or
+/// from an integer, so a parameter always has one.
+///
+/// ```
+/// use htmx_rust::{UrlParameter, UrlParameterText};
+///
+/// pub struct DoctorUrn(u64);
+///
+/// impl UrlParameter for DoctorUrn {
+///     fn from_url_text(text: &str) -> Option<Self> {
+///         text.parse().ok().map(Self)
+///     }
+///
+///     fn url_text(&self) -> UrlParameterText<'_> {
+///         self.0.into()
+///     }
+/// }
+///
+/// assert_eq!(DoctorUrn(7).url_text(), UrlParameterText::from("7"));
+/// ```
+#[derive(Debug, Clone)]
+pub struct UrlParameterText<'parameter>(TextOrInteger<'parameter>);
+
+/// An integer is kept as it is, so its text asks for no memory: its digits are written when
+/// the text is read.
+#[derive(Debug, Clone)]
+enum TextOrInteger<'parameter> {
+    Text(Cow<'parameter, str>),
+    Unsigned(u128),
+    Signed(i128),
+}
+
+impl UrlParameterText<'_> {
+    pub(crate) fn read_by<Read>(&self, read: impl FnOnce(&str) -> Read) -> Read {
+        match &self.0 {
+            TextOrInteger::Text(text) => read(text),
+            TextOrInteger::Unsigned(integer) => read(itoa::Buffer::new().format(*integer)),
+            TextOrInteger::Signed(integer) => read(itoa::Buffer::new().format(*integer)),
+        }
+    }
+}
+
+impl PartialEq for UrlParameterText<'_> {
+    fn eq(&self, other: &Self) -> bool {
+        self.read_by(|text| other.read_by(|text_of_the_other| text == text_of_the_other))
+    }
+}
+
+impl Eq for UrlParameterText<'_> {}
+
+impl<'parameter> From<&'parameter str> for UrlParameterText<'parameter> {
+    fn from(text: &'parameter str) -> Self {
+        Self(TextOrInteger::Text(Cow::Borrowed(text)))
+    }
+}
+
+impl From<String> for UrlParameterText<'_> {
+    fn from(text: String) -> Self {
+        Self(TextOrInteger::Text(Cow::Owned(text)))
+    }
+}
+
+macro_rules! integers_are_url_parameters {
+    ($kept_as:ident($widest:ty): $($integer:ty),+) => {$(
         impl UrlParameter for $integer {
             fn from_url_text(text: &str) -> Option<Self> {
                 text.parse().ok()
             }
 
-            fn url_text(&self) -> impl Display {
-                self
+            fn url_text(&self) -> UrlParameterText<'_> {
+                (*self).into()
+            }
+        }
+
+        impl UrlParameter for NonZero<$integer> {
+            fn from_url_text(text: &str) -> Option<Self> {
+                text.parse().ok()
+            }
+
+            fn url_text(&self) -> UrlParameterText<'_> {
+                (*self).into()
+            }
+        }
+
+        impl From<$integer> for UrlParameterText<'_> {
+            fn from(integer: $integer) -> Self {
+                Self(TextOrInteger::$kept_as(integer as $widest))
+            }
+        }
+
+        impl From<NonZero<$integer>> for UrlParameterText<'_> {
+            fn from(integer: NonZero<$integer>) -> Self {
+                integer.get().into()
             }
         }
     )+};
 }
 
-macro_rules! an_integer_and_the_one_that_is_never_zero_are_url_parameters {
-    ($($integer:ty),+) => {
-        an_integer_is_a_url_parameter!($($integer, NonZero<$integer>),+);
-    };
-}
-
-an_integer_and_the_one_that_is_never_zero_are_url_parameters!(
-    u8, u16, u32, u64, u128, usize, i8, i16, i32, i64, i128, isize
-);
+integers_are_url_parameters!(Unsigned(u128): u8, u16, u32, u64, u128, usize);
+integers_are_url_parameters!(Signed(i128): i8, i16, i32, i64, i128, isize);
 
 impl UrlParameter for String {
     fn from_url_text(text: &str) -> Option<Self> {
         Some(text.to_owned())
     }
 
-    fn url_text(&self) -> impl Display {
-        self
+    fn url_text(&self) -> UrlParameterText<'_> {
+        self.as_str().into()
     }
 }
 
@@ -74,7 +147,7 @@ pub trait UrlParameterOrOptionOfOne: sealed::ParameterOrOptionOfOne + Sized + 's
     fn from_text_written(text: TextWritten<'_>) -> Option<Self>;
 
     /// What a URL writes for this parameter, or nothing when it leaves the parameter out.
-    fn text_to_write(&self) -> Option<impl Display>;
+    fn text_to_write(&self) -> Option<UrlParameterText<'_>>;
 }
 
 impl<Parameter: UrlParameter> sealed::ParameterOrOptionOfOne for Parameter {}
@@ -87,7 +160,7 @@ impl<Parameter: UrlParameter> UrlParameterOrOptionOfOne for Parameter {
         }
     }
 
-    fn text_to_write(&self) -> Option<impl Display> {
+    fn text_to_write(&self) -> Option<UrlParameterText<'_>> {
         Some(self.url_text())
     }
 }
@@ -105,7 +178,7 @@ impl<Parameter: UrlParameter> UrlParameterOrOptionOfOne for Option<Parameter> {
         }
     }
 
-    fn text_to_write(&self) -> Option<impl Display> {
+    fn text_to_write(&self) -> Option<UrlParameterText<'_>> {
         self.as_ref().map(Parameter::url_text)
     }
 }
@@ -130,7 +203,7 @@ pub struct WrittenParameter<'request> {
 /// Prints one parameter in its place in a URL, escaped for that place.
 pub trait PrintsAParameter {
     /// Prints `text`, or what the place shows for a parameter left out.
-    fn print(self, text: Option<impl Display>) -> fmt::Result;
+    fn print(self, text: Option<UrlParameterText<'_>>);
 }
 
 /// The parameters of a [`UrlPattern`](crate::UrlPattern), in order: a tuple of the types of up to four of them.
@@ -149,13 +222,10 @@ pub trait UrlParameters: sealed::Parameters + Sized + 'static {
         parameters: &Self::Borrowed<'_>,
         position: PositionAmongTheParameters,
         output: impl PrintsAParameter,
-    ) -> fmt::Result;
+    );
 
-    /// Writes the name of the type of the parameter at `position`.
-    fn write_type_name_of_parameter_at(
-        position: PositionAmongTheParameters,
-        output: &mut impl Write,
-    ) -> fmt::Result;
+    /// The name of the type of the parameter at `position`.
+    fn type_name_of_parameter_at(position: PositionAmongTheParameters) -> Option<&'static str>;
 }
 
 pub(crate) mod sealed {
@@ -175,18 +245,9 @@ impl UrlParameters for () {
         Some(())
     }
 
-    fn write_parameter_at(
-        (): &(),
-        _: PositionAmongTheParameters,
-        _: impl PrintsAParameter,
-    ) -> fmt::Result {
-        Ok(())
-    }
+    fn write_parameter_at((): &(), _: PositionAmongTheParameters, _: impl PrintsAParameter) {}
 
-    fn write_type_name_of_parameter_at(
-        _: PositionAmongTheParameters,
-        _: &mut impl Write,
-    ) -> fmt::Result {
-        Ok(())
+    fn type_name_of_parameter_at(_: PositionAmongTheParameters) -> Option<&'static str> {
+        None
     }
 }

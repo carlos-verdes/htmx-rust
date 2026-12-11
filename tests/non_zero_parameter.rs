@@ -52,7 +52,7 @@ proptest! {
         let url = DoctorAppointmentsUrl { doctor, page: Some(page) };
 
         prop_assert_eq!(
-            url.display().to_string(),
+            url.printed().to_string(),
             format!("/doctors/{}/appointments?page={}", doctor.get(), page.get())
         );
     }

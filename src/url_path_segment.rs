@@ -1,13 +1,10 @@
-use std::{
-    borrow::Cow,
-    fmt::{self, Display, Write},
-};
+use std::borrow::Cow;
 
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
 
 use crate::{
     const_list::ConstList,
-    url_parameter::{PositionAmongTheParameters, PrintsAParameter, TextWritten},
+    url_parameter::{PositionAmongTheParameters, PrintsAParameter, TextWritten, UrlParameterText},
 };
 
 /// The segments of the path of a pattern that has at least one, in the order they are added.
@@ -46,65 +43,25 @@ const SEGMENT_THAT_READS_AS_NO_URL: &str = "%FF";
 
 /// Writes text as one segment of a path. What a segment cannot hold is percent-encoded, and a
 /// text that is empty, `.` or `..` is written as [`SEGMENT_THAT_READS_AS_NO_URL`].
-pub(crate) struct PrintedSegment<'formatter, 'buffer> {
-    output: &'formatter mut fmt::Formatter<'buffer>,
-    text_so_far: TextOfASegmentSoFar,
-}
+pub(crate) struct PrintedSegment<'printed>(pub(crate) &'printed mut String);
 
-#[derive(Clone, Copy)]
-enum TextOfASegmentSoFar {
-    /// Nothing, one dot or two: held back, because the whole text may be empty or dots.
-    AtMostTwoDots {
-        dots: usize,
-    },
-    NeitherEmptyNorDots,
-}
-
-impl<'formatter, 'buffer> PrintedSegment<'formatter, 'buffer> {
-    pub(crate) fn new(output: &'formatter mut fmt::Formatter<'buffer>) -> Self {
-        Self {
-            output,
-            text_so_far: TextOfASegmentSoFar::AtMostTwoDots { dots: 0 },
-        }
-    }
-
-    fn finish(self) -> fmt::Result {
-        match self.text_so_far {
-            TextOfASegmentSoFar::AtMostTwoDots { .. } => {
-                self.output.write_str(SEGMENT_THAT_READS_AS_NO_URL)
-            }
-            TextOfASegmentSoFar::NeitherEmptyNorDots => Ok(()),
+impl PrintedSegment<'_> {
+    pub(crate) fn print_text(self, text: &str) {
+        if is_empty_or_dots(text) {
+            self.0.push_str(SEGMENT_THAT_READS_AS_NO_URL);
+        } else {
+            self.0
+                .extend(utf8_percent_encode(text, NOT_A_SEGMENT_CHARACTER));
         }
     }
 }
 
-impl PrintsAParameter for PrintedSegment<'_, '_> {
-    fn print(mut self, text: Option<impl Display>) -> fmt::Result {
-        if let Some(text) = text {
-            write!(self, "{text}")?;
+impl PrintsAParameter for PrintedSegment<'_> {
+    fn print(self, text: Option<UrlParameterText<'_>>) {
+        match text {
+            Some(text) => text.read_by(|text| self.print_text(text)),
+            None => self.print_text(""),
         }
-        self.finish()
-    }
-}
-
-impl Write for PrintedSegment<'_, '_> {
-    fn write_str(&mut self, text: &str) -> fmt::Result {
-        if let TextOfASegmentSoFar::AtMostTwoDots { dots } = self.text_so_far {
-            let text_after_its_dots = text.trim_start_matches('.');
-            let dots_of_text = text.len().saturating_sub(text_after_its_dots.len());
-            let dots = dots.saturating_add(dots_of_text);
-            if text_after_its_dots.is_empty() && dots <= 2 {
-                self.text_so_far = TextOfASegmentSoFar::AtMostTwoDots { dots };
-                return Ok(());
-            }
-            self.text_so_far = TextOfASegmentSoFar::NeitherEmptyNorDots;
-            for _ in 0..dots {
-                self.output.write_char('.')?;
-            }
-            return utf8_percent_encode(text_after_its_dots, NOT_A_SEGMENT_CHARACTER)
-                .fmt(self.output);
-        }
-        utf8_percent_encode(text, NOT_A_SEGMENT_CHARACTER).fmt(self.output)
     }
 }
 

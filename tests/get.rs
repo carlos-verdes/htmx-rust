@@ -15,10 +15,7 @@ use htmx_rust::{
     UrlRoutes, View,
 };
 use proptest::prelude::*;
-use support::UrnThatFailsToPrint;
 use tower::ServiceExt;
-
-mod support;
 
 const NO_DOCTOR: [u64; 0] = [];
 
@@ -210,14 +207,6 @@ a_url_type_answered_as_the_doctor_of_its_parameter_at!(
     u64,
     UrlPattern::ROOT.segment("doctors").parameter::<u64>()
 );
-a_url_type_answered_as_the_doctor_of_its_parameter_at!(
-    DoctorWhoseUrnFailsToPrintUrl,
-    UrnThatFailsToPrint,
-    UrlPattern::ROOT
-        .segment("doctors-whose-urn-fails-to-print")
-        .parameter::<UrnThatFailsToPrint>()
-);
-
 const DOCTOR_ON_DUTY: u64 = 7;
 
 a_url_type_with_no_parameter_at!(DoctorOnDutyUrl, UrlPattern::ROOT.segment("doctor-on-duty"));
@@ -232,7 +221,7 @@ impl View for LinkToDoctorView {
     fn draw(&self, _outlet: &Outlet) -> Html {
         Html::trusted(format!(
             "<a href=\"{}\">Doctor {}</a>",
-            self.0.canonical_url().display(),
+            self.0.canonical_url().printed(),
             self.0.number
         ))
     }
@@ -359,7 +348,7 @@ fn router_is_an_error_only_when_a_path_repeats_and_names_the_first_two_added() {
 async fn a_text_segment_of_only_spaces_is_a_route_answered_at_its_escaped_text() {
     let app = app_that_answers::<ThreeSpacesUrl>(&Clinic::seaside());
 
-    let printed_path = ThreeSpacesUrl.display().to_string();
+    let printed_path = ThreeSpacesUrl.printed().to_string();
     assert_eq!(printed_path, "/%20%20%20");
     assert_eq!(
         answer_of_get(&app, &printed_path).await.status(),
@@ -476,17 +465,6 @@ async fn a_path_axum_routes_to_no_url_type_answers_the_404_of_axum_though_it_rea
 
         assert_eq!(response.status(), StatusCode::NOT_FOUND, "{path}");
     }
-    assert_eq!(clinic.doctors_asked_for(), NO_DOCTOR);
-}
-
-#[tokio::test]
-async fn a_url_whose_parameter_fails_to_print_answers_500_and_calls_no_use_case() {
-    let clinic = Clinic::seaside();
-    let app = app_that_answers::<DoctorWhoseUrnFailsToPrintUrl>(&clinic);
-
-    let response = answer_of_get(&app, "/doctors-whose-urn-fails-to-print/7").await;
-
-    assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
     assert_eq!(clinic.doctors_asked_for(), NO_DOCTOR);
 }
 

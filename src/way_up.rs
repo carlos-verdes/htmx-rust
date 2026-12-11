@@ -16,7 +16,7 @@ use axum::{
     response::{self, IntoResponse, Response},
 };
 
-use crate::{Html, Outlet, UntypedUrl, View};
+use crate::{Html, Outlet, PrintedUrl, View};
 
 /// The most views the library draws one inside another for one request. A way up with more,
 /// such as one that leads back to where it started, is answered `500`.
@@ -86,7 +86,7 @@ const HEADERS_THAT_DESCRIBE_THE_BODY: [HeaderName; 6] = [
 struct DrawnInsideTheViewAtItsUp {
     html: Html,
     title_of_innermost_view: String,
-    up_url: UntypedUrl,
+    up_url: PrintedUrl,
 }
 
 async fn answer_inside_the_views_on_the_way_up(mut request: Request, app: Next) -> Response {
@@ -155,7 +155,7 @@ fn with_the_headers_answered_to_the_url_requested(
 /// The GET that asks for the view at the `up` of what `answer` drew, with what it drew for the
 /// outlet of that view. Otherwise the answer to the client: `answer` as it is when it holds
 /// nothing to draw inside an `up` or a layer made it other than `200`, and `500` when the `up`
-/// fails to print or prints what is no URI.
+/// prints more than `http` holds in a URI.
 fn request_of_the_up_or_answer_to_the_client(
     mut answer: Response,
     headers_sent: &HeaderMap,
@@ -170,7 +170,7 @@ fn request_of_the_up_or_answer_to_the_client(
     else {
         return ControlFlow::Break(answer);
     };
-    let Ok(uri_of_the_up) = Uri::try_from(&drawn.up_url) else {
+    let Ok(uri_of_the_up) = Uri::try_from(drawn.up_url.as_str()) else {
         return ControlFlow::Break(StatusCode::INTERNAL_SERVER_ERROR.into_response());
     };
     let mut request_of_the_up = Request::new(Body::empty());
@@ -192,7 +192,7 @@ fn request_of_the_up_or_answer_to_the_client(
 /// given and nothing draws the views on the way up.
 pub(crate) fn answer_drawn_by(
     view: &impl View,
-    up_url: Option<UntypedUrl>,
+    up_url: Option<PrintedUrl>,
     request: &mut Parts,
 ) -> Response {
     let outlet = request
