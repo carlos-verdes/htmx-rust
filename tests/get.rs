@@ -1,3 +1,5 @@
+mod clinic_failure_page;
+
 use std::sync::{Arc, Mutex};
 
 use axum::{
@@ -10,9 +12,10 @@ use axum::{
     },
     response::Response,
 };
+use clinic_failure_page::ClinicFailurePage;
 use htmx_rust::{
-    Answer, Get, Html, Outlet, Related, Resource, ResourceUrl, ResourceUrlAsText, UrlPattern,
-    UrlRoutes, View,
+    Answer, Failure, Get, Html, Outlet, Related, Resource, ResourceUrl, ResourceUrlAsText,
+    UrlPattern, UrlRoutes, View,
 };
 use proptest::prelude::*;
 use tower::ServiceExt;
@@ -94,10 +97,10 @@ impl Get for HomeUrl {
     type Resource = Home;
     type View = HomeView;
 
-    async fn get(self, _request: &Parts, clinic: &Clinic) -> Home {
-        Home {
+    async fn get(self, _request: &Parts, clinic: &Clinic) -> Result<Home, Failure> {
+        Ok(Home {
             clinic: clinic.name,
-        }
+        })
     }
 
     fn present(home: Home) -> Answer<HomeView> {
@@ -114,7 +117,7 @@ macro_rules! a_url_type_answered_as_the_home_at {
             type Resource = Home;
             type View = HomeView;
 
-            async fn get(self, request: &Parts, clinic: &Clinic) -> Home {
+            async fn get(self, request: &Parts, clinic: &Clinic) -> Result<Home, Failure> {
                 HomeUrl.get(request, clinic).await
             }
 
@@ -186,8 +189,8 @@ macro_rules! a_url_type_answered_as_the_doctor_of_its_parameter_at {
             type Resource = Doctor;
             type View = DoctorView;
 
-            async fn get(self, _request: &Parts, clinic: &Clinic) -> Doctor {
-                clinic.ask_for_doctor(self.doctor.into())
+            async fn get(self, _request: &Parts, clinic: &Clinic) -> Result<Doctor, Failure> {
+                Ok(clinic.ask_for_doctor(self.doctor.into()))
             }
 
             fn present(doctor: Doctor) -> Answer<DoctorView> {
@@ -232,8 +235,8 @@ impl Get for DoctorOnDutyUrl {
     type Resource = Doctor;
     type View = LinkToDoctorView;
 
-    async fn get(self, _request: &Parts, clinic: &Clinic) -> Doctor {
-        clinic.ask_for_doctor(DOCTOR_ON_DUTY)
+    async fn get(self, _request: &Parts, clinic: &Clinic) -> Result<Doctor, Failure> {
+        Ok(clinic.ask_for_doctor(DOCTOR_ON_DUTY))
     }
 
     fn present(doctor: Doctor) -> Answer<LinkToDoctorView> {
@@ -242,7 +245,7 @@ impl Get for DoctorOnDutyUrl {
 }
 
 fn app_that_answers<U: Get<State = Clinic> + 'static>(clinic: &Clinic) -> Router {
-    UrlRoutes::new()
+    UrlRoutes::new(ClinicFailurePage)
         .route_get_to::<U>()
         .router()
         .unwrap()
@@ -308,7 +311,7 @@ async fn no_header_of_the_answer_holds_the_canonical_url_of_a_resource_found_at_
 #[test]
 fn two_url_types_that_answer_get_at_one_path_are_an_error_that_names_both_and_their_lines() {
     let first_line = line!() + 1;
-    let routes = UrlRoutes::new().route_get_to::<HomeUrl>();
+    let routes = UrlRoutes::new(ClinicFailurePage).route_get_to::<HomeUrl>();
     let second_line = line!() + 1;
     let router = routes.route_get_to::<SecondHomeUrl>().router();
 
@@ -330,10 +333,19 @@ fn two_url_types_that_answer_get_at_one_path_are_an_error_that_names_both_and_th
 
 #[test]
 fn router_is_an_error_only_when_a_path_repeats_and_names_the_first_two_added() {
-    assert!(UrlRoutes::<Clinic>::new().router().is_ok());
-    assert!(UrlRoutes::new().route_get_to::<HomeUrl>().router().is_ok());
+    assert!(
+        UrlRoutes::<Clinic, _>::new(ClinicFailurePage)
+            .router()
+            .is_ok()
+    );
+    assert!(
+        UrlRoutes::new(ClinicFailurePage)
+            .route_get_to::<HomeUrl>()
+            .router()
+            .is_ok()
+    );
 
-    let routes = UrlRoutes::new().route_get_to::<HomeUrl>();
+    let routes = UrlRoutes::new(ClinicFailurePage).route_get_to::<HomeUrl>();
     let router = routes
         .route_get_to::<HomeUrl>()
         .route_get_to::<SecondHomeUrl>()
@@ -435,7 +447,7 @@ async fn a_path_that_does_not_read_as_a_url_of_its_route_answers_404_and_calls_n
 #[test]
 fn two_url_types_with_a_parameter_at_one_place_are_an_error_that_names_both_and_their_lines() {
     let first_line = line!() + 1;
-    let routes = UrlRoutes::new().route_get_to::<DoctorUrl>();
+    let routes = UrlRoutes::new(ClinicFailurePage).route_get_to::<DoctorUrl>();
     let second_line = line!() + 1;
     let router = routes.route_get_to::<SurgeonUrl>().router();
 
@@ -471,7 +483,7 @@ async fn a_path_axum_routes_to_no_url_type_answers_the_404_of_axum_though_it_rea
 #[tokio::test]
 async fn a_text_segment_beside_a_parameter_is_no_error_and_both_url_types_answer() {
     let clinic = Clinic::seaside();
-    let app = UrlRoutes::new()
+    let app = UrlRoutes::new(ClinicFailurePage)
         .route_get_to::<DoctorUrl>()
         .route_get_to::<NewDoctorUrl>()
         .router()

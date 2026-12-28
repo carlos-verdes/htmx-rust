@@ -3,6 +3,7 @@
 mod answer;
 mod const_list;
 mod failure;
+mod failure_page;
 mod get;
 mod html;
 mod related;
@@ -20,6 +21,7 @@ mod way_up;
 pub use actionable_error;
 pub use answer::Answer;
 pub use failure::Failure;
+pub use failure_page::FailurePage;
 pub use get::Get;
 pub use html::Html;
 pub use related::Related;

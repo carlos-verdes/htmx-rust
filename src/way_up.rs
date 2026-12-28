@@ -32,6 +32,11 @@ pub const MOST_VIEWS_ONE_INSIDE_ANOTHER: usize = 16;
 /// or the `404` of a URL with no route, is what the client receives, and so is an answer a
 /// layer made other than `200`. axum's `OriginalUri` stays the URL the client requested.
 ///
+/// A use case that fails on the way up ends it: the client receives what was answered at that
+/// `up`, the status of the failure with the failure in the app's
+/// [`FailurePage`](crate::FailurePage) and the headers answered there. What was drawn inside is
+/// not sent, and no `up` above is asked for.
+///
 /// The client receives the headers of the answer to the URL it requested, but for those that
 /// describe the body (`Content-Type`, `Content-Encoding`, `Content-Language`, `Content-Length`,
 /// `ETag`, `Last-Modified`), which come with the document, and with the `Vary` of both.
@@ -39,9 +44,36 @@ pub const MOST_VIEWS_ONE_INSIDE_ANOTHER: usize = 16;
 /// ```
 /// use axum::Router;
 /// use htmx_rust::{DrawViewsInsideOneAnother, UrlRoutes};
+/// # use htmx_rust::{Failure, FailurePage, Html, Outlet, View};
+/// #
+/// # pub struct ClinicFailurePage;
+/// #
+/// # impl FailurePage for ClinicFailurePage {
+/// #     type FailureView = FailureView;
+/// #
+/// #     fn view_of(&self, failure: Failure) -> FailureView {
+/// #         FailureView(failure)
+/// #     }
+/// #
+/// #     fn draw_document(&self, outlet: &Outlet) -> Html {
+/// #         outlet.drawn_inside().cloned().unwrap_or_default()
+/// #     }
+/// # }
+/// #
+/// # pub struct FailureView(Failure);
+/// #
+/// # impl View for FailureView {
+/// #     fn title(&self) -> String {
+/// #         self.0.error().kind().to_string()
+/// #     }
+/// #
+/// #     fn draw(&self, _outlet: &Outlet) -> Html {
+/// #         Html::trusted(format!("<h1>{}</h1>", self.0.error().kind()))
+/// #     }
+/// # }
 ///
 /// # fn main() -> Result<(), htmx_rust::UrlRoutesAtOnePlace> {
-/// let app: Router = UrlRoutes::new()
+/// let app: Router = UrlRoutes::new(ClinicFailurePage)
 ///     .router()?
 ///     .with_state(())
 ///     .drawing_views_inside_one_another();
@@ -119,8 +151,8 @@ async fn answer_inside_the_views_on_the_way_up(mut request: Request, app: Next) 
 }
 
 /// `answer` with `headers_answered_to_the_url_requested` when it is the document, keeping its
-/// own headers that describe the body and adding its `Vary`. As it is when no view drew it or
-/// a layer made it other than `200`.
+/// own headers that describe the body and adding its `Vary`. As it is when no view of a
+/// resource drew it, as when it is a failure, or a layer made it other than `200`.
 fn with_the_headers_answered_to_the_url_requested(
     mut answer: Response,
     mut headers_answered_to_the_url_requested: HeaderMap,
@@ -200,10 +232,7 @@ pub(crate) fn answer_drawn_by(
         .remove::<Outlet>()
         .unwrap_or_else(|| Outlet::with_nothing_inside(view.title()));
     let html = view.draw(&outlet);
-    let holds_what_is_drawn_inside_it = outlet
-        .drawn_inside()
-        .is_none_or(|drawn_inside| html.as_str().contains(drawn_inside.as_str()));
-    if !holds_what_is_drawn_inside_it {
+    if !outlet.what_is_drawn_inside_is_held_by(&html) {
         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
     }
     let Some(up_url) = up_url else {

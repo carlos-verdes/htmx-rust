@@ -1,6 +1,7 @@
 use crate::Html;
 
-/// What draws the resources it holds as HTML: their state and their URLs.
+/// What draws the resources it holds as HTML: their state and their URLs. The view of a
+/// failure holds that failure in their place ([`FailurePage`](crate::FailurePage)).
 ///
 /// It draws only itself. The library draws views one inside another: a view says where the
 /// view inside it goes, its outlet, and what it draws there when no view is inside it.
@@ -87,5 +88,11 @@ impl Outlet {
 
     pub(crate) fn into_title_of_innermost_view(self) -> String {
         self.title_of_innermost_view
+    }
+
+    pub(crate) fn what_is_drawn_inside_is_held_by(&self, drawn_around_it: &Html) -> bool {
+        self.drawn_inside
+            .as_ref()
+            .is_none_or(|drawn_inside| drawn_around_it.as_str().contains(drawn_inside.as_str()))
     }
 }

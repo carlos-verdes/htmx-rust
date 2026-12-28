@@ -22,6 +22,10 @@ impl Clinic {
         Self { name, doctors }
     }
 
+    pub fn name(&self) -> &'static str {
+        self.name
+    }
+
     pub async fn home(&self) -> Home {
         Home {
             clinic: self.name,

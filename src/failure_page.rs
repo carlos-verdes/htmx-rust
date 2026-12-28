@@ -1,0 +1,107 @@
+use axum::{
+    http::StatusCode,
+    response::{self, IntoResponse, Response},
+};
+
+use crate::{Failure, Html, Outlet, View};
+
+/// The one page an app has for every failure, which it gives to its routes
+/// ([`UrlRoutes::new`](crate::UrlRoutes::new)): the view of a failure, and the whole document
+/// around that view.
+///
+/// It is pure, as a view is: it does not wait, cannot fail, and sees neither the request nor
+/// the application's state. It calls no use case, so it is drawn when none of them answers.
+/// It draws no URL: a view gets one only from the request or from a resource, and it receives
+/// neither.
+///
+/// The view of a failure shows its error with `Display`, which holds nothing of an internal
+/// error. `Debug` and `message()` hold what only a developer may read:
+///
+#[cfg_attr(feature = "maud", doc = "```")]
+#[cfg_attr(not(feature = "maud"), doc = "```ignore")]
+/// use htmx_rust::{Failure, FailurePage, Html, Outlet, View, actionable_error::Error};
+/// use maud::{DOCTYPE, html};
+///
+/// pub struct ClinicFailurePage;
+///
+/// impl FailurePage for ClinicFailurePage {
+///     type FailureView = FailureView;
+///
+///     fn view_of(&self, failure: Failure) -> FailureView {
+///         FailureView(failure)
+///     }
+///
+///     fn draw_document(&self, outlet: &Outlet) -> Html {
+///         html! {
+///             (DOCTYPE)
+///             html {
+///                 head { title { (outlet.title_of_innermost_view()) } }
+///                 body {
+///                     header { "Seaside Clinic" }
+///                     main {
+///                         @if let Some(failure_drawn) = outlet.drawn_inside() { (failure_drawn) }
+///                     }
+///                 }
+///             }
+///         }
+///         .into()
+///     }
+/// }
+///
+/// pub struct FailureView(Failure);
+///
+/// impl View for FailureView {
+///     fn title(&self) -> String {
+///         self.0.error().kind().to_string()
+///     }
+///
+///     fn draw(&self, _outlet: &Outlet) -> Html {
+///         html! { p { (self.0.error()) } }.into()
+///     }
+/// }
+///
+/// let no_table = Failure::from(Error::internal("the table doctors does not exist"));
+/// let view = ClinicFailurePage.view_of(no_table);
+/// let title = view.title();
+/// let failure_drawn = view.draw(&Outlet::with_nothing_inside(title.as_str()));
+/// let document = ClinicFailurePage.draw_document(&Outlet::with(failure_drawn, title));
+///
+/// assert_eq!(
+///     document.as_str(),
+///     "<!DOCTYPE html><html><head><title>Internal Error</title></head><body>\
+///      <header>Seaside Clinic</header><main><p>Internal server error</p></main>\
+///      </body></html>"
+/// );
+/// ```
+pub trait FailurePage: Send + Sync + 'static {
+    /// What draws a failure: what went wrong, and its title, which is the title of the
+    /// document. No view is drawn inside it, so it does not read its outlet.
+    type FailureView: View;
+
+    fn view_of(&self, failure: Failure) -> Self::FailureView;
+
+    /// The whole document, with what `outlet` holds at the one place where the view of the
+    /// failure is drawn. What it draws holds that HTML as it received it, or the request is
+    /// answered `500` with nothing drawn.
+    fn draw_document(&self, outlet: &Outlet) -> Html;
+}
+
+/// The answer to a request whose use case gave `failure`: the status of the kind of its error,
+/// with what its view draws in the outlet of the document of `failure_page`.
+///
+/// `500` with nothing drawn when that document does not hold what the view drew.
+pub(crate) fn answer_drawn_in(failure_page: &impl FailurePage, failure: Failure) -> Response {
+    let status_code = failure.status_code();
+    let failure_view = failure_page.view_of(failure);
+    let outlet_of_the_failure_view = Outlet::with_nothing_inside(failure_view.title());
+    let failure_drawn = failure_view.draw(&outlet_of_the_failure_view);
+    let outlet_of_the_document = Outlet::with(
+        failure_drawn,
+        outlet_of_the_failure_view.into_title_of_innermost_view(),
+    );
+    let document = failure_page.draw_document(&outlet_of_the_document);
+    if !outlet_of_the_document.what_is_drawn_inside_is_held_by(&document) {
+        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+    }
+    (status_code, response::Html(String::from(document))).into_response()
+}

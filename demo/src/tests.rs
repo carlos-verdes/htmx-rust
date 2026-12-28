@@ -89,7 +89,7 @@ async fn canonical_url_of_what_the_search_at_finds(clinic: &Clinic, url: &str) -
     let (request, ()) = Request::get(url).body(()).unwrap().into_parts();
     let url_of_the_search =
         DoctorsUrl::from_path_and_query(request.uri.path(), request.uri.query()).unwrap();
-    let found = url_of_the_search.get(&request, clinic).await;
+    let found = url_of_the_search.get(&request, clinic).await.unwrap();
     found.canonical_url().printed().to_string()
 }
 
