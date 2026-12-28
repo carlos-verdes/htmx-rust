@@ -62,15 +62,20 @@ use crate::{Failure, Html, Outlet, View};
 /// }
 ///
 /// let no_table = Failure::from(Error::internal("the table doctors does not exist"));
-/// let view = ClinicFailurePage.view_of(no_table);
-/// let title = view.title();
-/// let failure_drawn = view.draw(&Outlet::with_nothing_inside(title.as_str()));
-/// let document = ClinicFailurePage.draw_document(&Outlet::with(failure_drawn, title));
+/// let view_of_an_internal_error = ClinicFailurePage.view_of(no_table);
+///
+/// assert_eq!(view_of_an_internal_error.title(), "Internal Error");
+/// assert_eq!(
+///     view_of_an_internal_error.draw(&Outlet::with_nothing_inside("Internal Error")).as_str(),
+///     "<p>Internal server error</p>"
+/// );
+///
+/// let outlet_with_a_failure = Outlet::with(Html::trusted("<p>doctor 99 was not found</p>"), "Not Found");
 ///
 /// assert_eq!(
-///     document.as_str(),
-///     "<!DOCTYPE html><html><head><title>Internal Error</title></head><body>\
-///      <header>Seaside Clinic</header><main><p>Internal server error</p></main>\
+///     ClinicFailurePage.draw_document(&outlet_with_a_failure).as_str(),
+///     "<!DOCTYPE html><html><head><title>Not Found</title></head><body>\
+///      <header>Seaside Clinic</header><main><p>doctor 99 was not found</p></main>\
 ///      </body></html>"
 /// );
 /// ```
