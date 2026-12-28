@@ -22,21 +22,19 @@ const DOCTOR_THE_CLINIC_FAILS_TO_FIND: u64 = 99;
 
 #[derive(Clone)]
 struct Clinic {
-    error_of_finding_doctor_99: Arc<dyn Fn() -> Error + Send + Sync>,
+    error_of_the_doctor_it_fails_to_find: Arc<dyn Fn() -> Error + Send + Sync>,
 }
 
 impl Clinic {
-    fn that_fails_to_find_doctor_99_with(
-        error: impl Fn() -> Error + Send + Sync + 'static,
-    ) -> Self {
+    fn that_fails_to_find_a_doctor_with(error: impl Fn() -> Error + Send + Sync + 'static) -> Self {
         Self {
-            error_of_finding_doctor_99: Arc::new(error),
+            error_of_the_doctor_it_fails_to_find: Arc::new(error),
         }
     }
 
     fn find_doctor(&self, doctor: u64) -> Result<Doctor, Error> {
         if doctor == DOCTOR_THE_CLINIC_FAILS_TO_FIND {
-            return Err((self.error_of_finding_doctor_99)());
+            return Err((self.error_of_the_doctor_it_fails_to_find)());
         }
         Ok(Doctor { doctor })
     }
@@ -126,7 +124,9 @@ async fn html_of(answer: Response) -> String {
     String::from_utf8(body.to_vec()).unwrap()
 }
 
-async fn status_and_html_answered_for_doctor_99(clinic: Clinic) -> (StatusCode, String) {
+async fn status_and_html_answered_for_the_doctor_it_fails_to_find(
+    clinic: Clinic,
+) -> (StatusCode, String) {
     let answer = answer_to_get(&app_of(clinic), DOCTOR_THE_CLINIC_FAILS_TO_FIND).await;
     (answer.status(), html_of(answer).await)
 }
@@ -151,9 +151,9 @@ const STATUS_OF_EACH_KIND: [(ErrorKind, StatusCode); 10] = [
 async fn a_use_case_that_fails_answers_the_status_of_the_kind_of_its_error() {
     for (kind, status_of_the_kind) in STATUS_OF_EACH_KIND {
         let clinic =
-            Clinic::that_fails_to_find_doctor_99_with(move || Error::new(kind, "it failed"));
+            Clinic::that_fails_to_find_a_doctor_with(move || Error::new(kind, "it failed"));
 
-        let (status, _) = status_and_html_answered_for_doctor_99(clinic).await;
+        let (status, _) = status_and_html_answered_for_the_doctor_it_fails_to_find(clinic).await;
 
         assert_eq!(status, status_of_the_kind, "{kind}");
     }
@@ -171,7 +171,7 @@ fn a_failure_gives_the_status_of_the_kind_of_its_error() {
 #[tokio::test]
 async fn a_failure_is_drawn_by_its_view_in_the_outlet_of_the_failure_page_under_its_title() {
     let clinic =
-        Clinic::that_fails_to_find_doctor_99_with(|| Error::not_found("doctor 99 was not found"));
+        Clinic::that_fails_to_find_a_doctor_with(|| Error::not_found("the doctor was not found"));
 
     let answer = answer_to_get(&app_of(clinic), DOCTOR_THE_CLINIC_FAILS_TO_FIND).await;
 
@@ -182,24 +182,27 @@ async fn a_failure_is_drawn_by_its_view_in_the_outlet_of_the_failure_page_under_
     );
     assert_eq!(
         html_of(answer).await,
-        in_the_failure_page("Not Found", "<p>doctor 99 was not found</p>")
+        in_the_failure_page("Not Found", "<p>the doctor was not found</p>")
     );
 }
 
 #[tokio::test]
 async fn a_use_case_that_does_not_fail_is_answered_200_with_what_its_view_draws_alone() {
-    let clinic = Clinic::that_fails_to_find_doctor_99_with(|| Error::internal("it failed"));
+    let clinic = Clinic::that_fails_to_find_a_doctor_with(|| Error::internal("it failed"));
 
     let answer = answer_to_get(&app_of(clinic), DOCTOR_THE_CLINIC_FINDS).await;
 
     assert_eq!(answer.status(), StatusCode::OK);
-    assert_eq!(html_of(answer).await, "<h1>Doctor 7</h1>");
+    assert_eq!(
+        html_of(answer).await,
+        format!("<h1>Doctor {DOCTOR_THE_CLINIC_FINDS}</h1>")
+    );
 }
 
 #[tokio::test]
 async fn the_answer_to_an_internal_error_holds_none_of_its_message_context_operation_or_source() {
-    let clinic = Clinic::that_fails_to_find_doctor_99_with(|| {
-        Error::internal("the table of doctors has no row 99")
+    let clinic = Clinic::that_fails_to_find_a_doctor_with(|| {
+        Error::internal("the table of doctors has no such row")
             .with_operation("select_doctor")
             .with_context("host", "db-1.internal")
             .with_source(io::Error::other("connection reset by peer"))
@@ -215,7 +218,7 @@ async fn the_answer_to_an_internal_error_holds_none_of_its_message_context_opera
         in_the_failure_page("Internal Error", "<p>Internal server error</p>")
     );
     for known_only_to_a_developer in [
-        "the table of doctors has no row 99",
+        "the table of doctors has no such row",
         "select_doctor",
         "db-1.internal",
         "connection reset by peer",
@@ -243,7 +246,7 @@ impl FailurePage for FailurePageThatDrawsNoFailure {
 async fn a_failure_page_whose_document_does_not_hold_what_the_view_of_the_failure_drew_answers_500()
 {
     let clinic =
-        Clinic::that_fails_to_find_doctor_99_with(|| Error::not_found("doctor 99 was not found"));
+        Clinic::that_fails_to_find_a_doctor_with(|| Error::not_found("the doctor was not found"));
     let app = app_of_the_clinic_with(FailurePageThatDrawsNoFailure, clinic);
 
     let answer = answer_to_get(&app, DOCTOR_THE_CLINIC_FAILS_TO_FIND).await;
@@ -264,11 +267,11 @@ proptest! {
     ) {
         let clinic = {
             let message = message.clone();
-            Clinic::that_fails_to_find_doctor_99_with(move || Error::new(kind, message.clone()))
+            Clinic::that_fails_to_find_a_doctor_with(move || Error::new(kind, message.clone()))
         };
         let runtime = tokio::runtime::Builder::new_current_thread().build().unwrap();
 
-        let (status, html) = runtime.block_on(status_and_html_answered_for_doctor_99(clinic));
+        let (status, html) = runtime.block_on(status_and_html_answered_for_the_doctor_it_fails_to_find(clinic));
 
         prop_assert_eq!(status, status_of_the_kind);
         let drawn = if kind == ErrorKind::Internal { "Internal server error" } else { &message };
