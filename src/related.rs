@@ -1,8 +1,8 @@
 use crate::{PrintedUrl, Relation};
 
-/// What a use case returned, a resource or an error, or any part of it gives its related URLs:
-/// the next page of what a search found, the doctor of an appointment, the doctors of each
-/// specialty a home lists. One function gives them all, each by its [`Relation`] and only when
+/// A resource a use case returned, or any part of it, gives its related URLs: the next page of
+/// what a search found, the doctor of an appointment, the doctors of each specialty a home
+/// lists. One function gives them all, each by its [`Relation`] and only when
 /// the state allows it.
 ///
 /// ```
