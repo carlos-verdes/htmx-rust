@@ -5,7 +5,7 @@ A controller gives a resource or a failure ([ADR 7](0007-a-controller-a-presente
 - **An error**, that of a use case that failed: the `Error` of [`actionable-error`](https://docs.rs/actionable-error), with no error type for each resource, and its related URLs, given as a resource gives its own ([ADR 2](0002-a-url-is-a-type-that-locates-a-resource.md)).
 - **A rejected form**: what is wrong with each field of a form, and with the form as a whole. Forms are sent with both methods ([ADR 5](0005-forms-use-get-and-post-with-http-semantics.md)), so a GET rejects its form as a POST does, and one type of failure serves both.
 
-A rejected form answers `422` and is drawn where the form was, in the place of the view that holds it, with what was typed ([ADR 5](0005-forms-use-get-and-post-with-http-semantics.md)). It is never drawn in the failure page and never at an `up`: a form the user can correct must come back with what was typed, which a failure page cannot show.
+A rejected form answers `422` and is drawn where the form was, in the place of the view that holds it, with what was typed ([ADR 5](0005-forms-use-get-and-post-with-http-semantics.md)). It is never drawn in the failure page: a form the user can correct must come back with what was typed, which a failure page cannot show.
 
 The kind of an error gives the status of the answer, in the library: `InvalidInput` `400`, `Unauthorized` `401`, `Forbidden` `403`, `NotFound` `404`, `Conflict` `409`, `BusinessRuleViolation` `422`, `RateLimited` `429`, `Internal` `500`, `Unavailable` and `Busy` `503`. A new kind does not compile until it has a status.
 

@@ -51,7 +51,7 @@ What a controller gives in the place of a resource, one type for every method. I
 _Avoid_: Error (one of the two things a failure is), exception
 
 **Rejected form**:
-The failure of a form the user can correct: what is wrong with each of its fields, and with the form as a whole. It answers `422` and is drawn where the form was, with what was typed, never in the failure page and never at an `up`.
+The failure of a form the user can correct: what is wrong with each of its fields, and with the form as a whole. It answers `422` and is drawn where the form was, with what was typed, never in the failure page.
 _Avoid_: Validation error, form error, invalid form
 
 **Presenter**:
