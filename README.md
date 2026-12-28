@@ -12,7 +12,7 @@ The library decides neither precedence nor exclusivity between routes: axum does
 
 1. A **controller** answers that method at that URL. It receives its URL and the request, and calls one use case of the app. It and the presenter are the two functions of one trait implemented on the URL type, such as `Get`.
 2. The use case returns a **resource**: a read model, an aggregate, an entity. A resource says where it is found and what can be reached from it: its canonical URL (`Resource`), and its related URLs (`Related`), each by a relation such as the library's `Relation::NEXT` or the app's own `CANCEL`.
-3. A **presenter** turns the result, an error included, into a status, a `Location` and a view when there is something to show.
+3. A **presenter** turns the resource into a status, a `Location` and a view when there is something to show.
 4. A **view** is a type that holds the resources the presenter gives it, and draws them: their state and their URLs. It is pure: it does not wait and cannot fail. It gives its title, and says where its outlet is: the one place where another view is drawn inside it, and what it draws there when none is (`Outlet`).
 5. The library draws that view inside the views around it: when the resource gives an `up` (`Relation::UP`), the library asks the app for that URL as a GET of its own, so its routes and its layers answer it, draws the view in the outlet of the one answered, and so on until no `up` is given. The app ends its router with `.drawing_views_inside_one_another()` for that. With htmx it will send only the part a click asked for.
 
@@ -25,7 +25,7 @@ REST describes the web of pages, links and forms. htmx-rust holds an app to its 
 | **Stateless**: a request carries all that is needed to understand it | The URL is the state. Nothing about what the browser shows lives in a session or in JavaScript memory. |
 | **Identification of resources** | Every resource is found at a URL, and a URL always shows the same thing, on a click and on a refresh. |
 | **Manipulation through representations** | The server sends HTML: the resource itself, ready to show, not data for the browser to assemble. |
-| **Self-descriptive messages** | Real status codes. A missing resource is a 404 drawn where the resource would have been. |
+| **Self-descriptive messages** | Real status codes. The kind of a use case's error gives the status: a missing resource is a 404, drawn in the outlet of the view at its `up`, or in the app's failure page. |
 | **Hypermedia as the engine of application state** | Plain `<a href>` links and plain forms. A resource gives its own links, each with a relation and only when its state allows it, and an app makes its URLs from its URL types, not by hand. |
 | **Cache** | One URL can answer with the whole document or with one part of it; every response says so (`Vary`), so caches stay correct. |
 | **Code on demand** (optional) | htmx is an enhancement. Every link and form works without JavaScript. |
