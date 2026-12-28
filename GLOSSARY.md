@@ -31,7 +31,7 @@ The preferred one among the URLs a resource is found at, given by the resource.
 _Avoid_: Self (the URL of the request), permalink
 
 **Related URL**:
-A URL that what a use case returned, a resource or an error, or any part of it gives with a relation and only when its state allows it: the next page of what a search found, the doctor of an appointment.
+A URL that what a use case returned, a resource or a failure, or any part of it gives with a relation and only when its state allows it: the next page of what a search found, the doctor of an appointment.
 _Avoid_: Action
 
 **Relation**:
@@ -46,18 +46,26 @@ _Avoid_: Mapping, binding, registration
 What answers one method at one URL.
 _Avoid_: Handler, action, endpoint
 
+**Failure**:
+What a use case gives when it fails, in the place of a resource: its error, whose kind gives the status of the answer, and its related URLs, given as a resource gives its own. It is found at no URL, so it is no resource.
+_Avoid_: Error (what a failure holds), exception
+
 **Presenter**:
-What turns the result of a use case, an error included, into an answer.
+What turns the resource a use case returned into an answer.
 _Avoid_: Responder, renderer
 
 **Answer**:
-What a presenter gives for a request: a status, a `Location` when the status needs one, and a view when there is something to show.
+What a request is answered with: a status, a `Location` when the status needs one, and a view when there is something to show.
 _Avoid_: Outcome, result
 
 **View**:
-What draws resources as HTML: their state and their URLs. It gives the title of the document when it is the innermost view drawn.
-_Avoid_: Page, screen, section, template. Layout: a layout is how a view arranges its space (columns, a grid, a collapsible panel), which is the app's own markup
+What draws resources as HTML, their state and their URLs, or a failure. It gives the title of the document when it is the innermost view drawn.
+_Avoid_: Page (the one page is the failure page), screen, section, template. Layout: a layout is how a view arranges its space (columns, a grid, a collapsible panel), which is the app's own markup
 
 **Outlet**:
 The one place in a view where another view is drawn: the URL decides which, not the code that uses the view. The view says where it is, and what it draws there when no view is drawn inside it.
 _Avoid_: Slot, frame, placeholder
+
+**Failure page**:
+The one page an app has for every failure: the view of the failure, and the whole document around it, with an outlet where that view is drawn.
+_Avoid_: Error page, error view, fallback
