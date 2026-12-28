@@ -8,7 +8,7 @@ use axum::{
     http::{Request, StatusCode, header::CONTENT_TYPE, request::Parts},
     response::Response,
 };
-use clinic_failure_page::ClinicFailurePage;
+use clinic_failure_page::{ClinicFailurePage, in_the_failure_page};
 use htmx_rust::{
     Answer, Failure, FailurePage, Get, Html, Outlet, Related, Resource, ResourceUrl, UrlPattern,
     UrlRoutes, View,
@@ -129,13 +129,6 @@ async fn html_of(answer: Response) -> String {
 async fn status_and_html_answered_for_doctor_99(clinic: Clinic) -> (StatusCode, String) {
     let answer = answer_to_get(&app_of(clinic), DOCTOR_THE_CLINIC_FAILS_TO_FIND).await;
     (answer.status(), html_of(answer).await)
-}
-
-fn in_the_failure_page(title: &str, failure_drawn: &str) -> String {
-    format!(
-        "<html><head><title>{title}</title></head><body><header>Seaside</header>\
-         <main>{failure_drawn}</main></body></html>"
-    )
 }
 
 const STATUS_OF_EACH_KIND: [(ErrorKind, StatusCode); 10] = [

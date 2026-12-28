@@ -14,7 +14,7 @@ use axum::{
     middleware::{self, Next},
     response::{IntoResponse, Redirect, Response},
 };
-use clinic_failure_page::ClinicFailurePage;
+use clinic_failure_page::{ClinicFailurePage, in_the_failure_page};
 use htmx_rust::{
     Answer, DrawViewsInsideOneAnother, Failure, Get, Html, MOST_VIEWS_ONE_INSIDE_ANOTHER, Outlet,
     PrintedUrl, Related, Relation, Resource, ResourceUrl, ResourceUrlAsText, UrlPattern, UrlRoutes,
@@ -981,8 +981,9 @@ async fn a_view_on_the_way_up_that_asks_what_is_inside_it_and_does_not_draw_it_a
     assert_get_answers_500_with_nothing_drawn(&app, "/folders/notes").await;
 }
 
-const DOCTOR_9_LEFT_IN_THE_FAILURE_PAGE: &str = "<html><head><title>Not Found</title></head><body><header>Seaside</header>\
-     <main><p>doctor 9 left the clinic</p></main></body></html>";
+fn doctor_9_left_in_the_failure_page() -> String {
+    in_the_failure_page("Not Found", "<p>doctor 9 left the clinic</p>")
+}
 
 #[tokio::test]
 async fn a_use_case_that_fails_at_the_url_requested_is_answered_in_the_failure_page_alone() {
@@ -992,8 +993,8 @@ async fn a_use_case_that_fails_at_the_url_requested_is_answered_in_the_failure_p
     let (status, html) = status_and_html_answered_to_get(&app, "/doctors/9").await;
 
     assert_eq!(
-        (status, html.as_str()),
-        (StatusCode::NOT_FOUND, DOCTOR_9_LEFT_IN_THE_FAILURE_PAGE)
+        (status, html),
+        (StatusCode::NOT_FOUND, doctor_9_left_in_the_failure_page())
     );
     assert_eq!(clinic.use_cases_asked(), [asked_for("doctor 9")]);
 }
@@ -1007,8 +1008,8 @@ async fn a_use_case_that_fails_at_an_up_answers_its_status_and_its_failure_alone
     let (status, html) = status_and_html_answered_to_get(&app, "/doctors/9/appointments/5").await;
 
     assert_eq!(
-        (status, html.as_str()),
-        (StatusCode::NOT_FOUND, DOCTOR_9_LEFT_IN_THE_FAILURE_PAGE)
+        (status, html),
+        (StatusCode::NOT_FOUND, doctor_9_left_in_the_failure_page())
     );
     assert_eq!(
         clinic.use_cases_asked(),
@@ -1065,8 +1066,8 @@ async fn a_use_case_that_fails_is_answered_in_the_failure_page_by_an_app_that_do
     let (status, html) = status_and_html_answered_to_get(&app, "/doctors/9").await;
 
     assert_eq!(
-        (status, html.as_str()),
-        (StatusCode::NOT_FOUND, DOCTOR_9_LEFT_IN_THE_FAILURE_PAGE)
+        (status, html),
+        (StatusCode::NOT_FOUND, doctor_9_left_in_the_failure_page())
     );
 }
 
