@@ -2,13 +2,15 @@
 
 A view draws only what goes inside the outlet it is drawn in and knows nothing of what is around it, so one view can be shown in more than one container. Putting views together is the library's work: the view of what a use case returned is drawn in the outlet of the view shown at its `up` link, and so on until there is no `up`: that view is the whole document.
 
-The `up` link is given by what the use case returned ([ADR 2](0002-a-url-is-a-type-that-locates-a-resource.md)), an error included. `DoctorAppointmentNotFound { doctor_url, appointment_urn }` gives `doctor_url` as its `up` link just as `DoctorAppointment { doctor_url, appointment_urn }` does, so the views around a failure are known ([ADR 4](0004-a-failure-is-drawn-in-the-place-of-the-view.md)).
+The `up` link is given by the resource the use case returned ([ADR 2](0002-a-url-is-a-type-that-locates-a-resource.md)).
 
 Like every related URL, `up` is given only when the state allows it: what gives none is answered with its view alone. Only what a use case returned knows its `up`, so the library follows the way up while the request is served, from the view requested outwards: it asks the app for each `up` as a GET of its own, with the headers that were sent, so the routes and the layers of the app answer it as they answer a client. A URL type can be on its own way up, such as a folder inside a folder.
 
 A view places its outlet in its own markup, with what it draws there when no view is inside it (`Outlet`). It gives its title as text, and the view that draws `<title>` writes the title of the innermost view, which the library gives it with its outlet.
 
 What the app answers for an `up` that is no view, such as the redirect of a layer that asks to sign in or the `404` of a URL with no route, is the answer the client receives, and so is an answer a layer made other than `200`. axum's `OriginalUri` stays the URL the client requested, so such a layer can lead back to it. The document is sent with the headers answered to the URL requested, but for those that describe the body, and with the `Vary` of both: the client asked for that URL, and the views around it only complete the page.
+
+A use case that fails on the way up ends it ([ADR 4](0004-a-failure-is-drawn-in-the-failure-page-of-the-app.md)): the client receives what was answered at that `up`, the status of the failure with the failure in the app's failure page and the headers answered there. What was drawn inside is not sent, and no `up` above is asked for.
 
 The app ends its router with the call that follows the way up (`drawing_views_inside_one_another`): what is added before it answers every `up`, and a layer added after it runs once for the request. A way up that cannot be drawn is known only while the app runs, and answers `500`: an `up` when the router does not end with that call, or one longer than `http` holds in a URI; a view on the way up whose HTML does not hold what is drawn inside it; and more than 16 views one inside another, which a way up that leads back to itself always is.
 
