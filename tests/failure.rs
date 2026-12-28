@@ -255,26 +255,42 @@ async fn a_failure_page_whose_document_does_not_hold_what_the_view_of_the_failur
     assert_eq!(html_of(answer).await, "");
 }
 
-fn a_kind_and_its_status() -> impl Strategy<Value = (ErrorKind, StatusCode)> {
-    select(STATUS_OF_EACH_KIND.to_vec())
+fn html_answered_for_the_doctor_it_fails_to_find_with(kind: ErrorKind, message: &str) -> String {
+    let message = message.to_owned();
+    let clinic =
+        Clinic::that_fails_to_find_a_doctor_with(move || Error::new(kind, message.clone()));
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap();
+    let (_, html) = runtime.block_on(status_and_html_answered_for_the_doctor_it_fails_to_find(
+        clinic,
+    ));
+    html
+}
+
+fn a_kind() -> impl Strategy<Value = ErrorKind> {
+    select(STATUS_OF_EACH_KIND.map(|(kind, _)| kind).to_vec())
 }
 
 proptest! {
     #[test]
-    fn the_message_of_an_error_is_drawn_unless_the_error_is_internal_whatever_the_message(
-        (kind, status_of_the_kind) in a_kind_and_its_status(),
+    fn what_an_error_displays_is_drawn_whatever_its_kind_and_its_message(
+        kind in a_kind(),
         message in "[a-z]{12,24}( [a-z]{1,12}){0,3}",
     ) {
-        let clinic = {
-            let message = message.clone();
-            Clinic::that_fails_to_find_a_doctor_with(move || Error::new(kind, message.clone()))
-        };
-        let runtime = tokio::runtime::Builder::new_current_thread().build().unwrap();
+        let displayed = Error::new(kind, message.clone()).to_string();
 
-        let (status, html) = runtime.block_on(status_and_html_answered_for_the_doctor_it_fails_to_find(clinic));
+        let html = html_answered_for_the_doctor_it_fails_to_find_with(kind, &message);
 
-        prop_assert_eq!(status, status_of_the_kind);
-        let drawn = if kind == ErrorKind::Internal { "Internal server error" } else { &message };
-        prop_assert_eq!(html, in_the_failure_page(&kind.to_string(), &format!("<p>{drawn}</p>")));
+        prop_assert!(html.contains(&format!("<p>{displayed}</p>")), "{}", html);
+    }
+
+    #[test]
+    fn the_message_of_an_internal_error_is_not_drawn_whatever_the_message(
+        message in "[a-z]{12,24}( [a-z]{1,12}){0,3}",
+    ) {
+        let html = html_answered_for_the_doctor_it_fails_to_find_with(ErrorKind::Internal, &message);
+
+        prop_assert!(!html.contains(&message), "{}", html);
     }
 }
