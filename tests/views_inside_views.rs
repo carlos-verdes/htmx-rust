@@ -786,39 +786,57 @@ async fn say_where_it_answered_and_keep_only_an_appointment_out_of_caches(
     answer
 }
 
-#[tokio::test]
-async fn the_client_receives_the_document_with_the_headers_answered_to_the_url_it_requested_but_for_those_of_the_body()
- {
-    let app = routes_of_every_url_type()
+fn app_whose_layer_says_where_it_answered_and_keeps_only_an_appointment_out_of_caches(
+    clinic: Clinic,
+) -> Router {
+    routes_of_every_url_type()
         .router()
         .unwrap()
         .layer(middleware::from_fn(
             say_where_it_answered_and_keep_only_an_appointment_out_of_caches,
         ))
-        .with_state(Clinic::new())
-        .drawing_views_inside_one_another();
+        .with_state(clinic)
+        .drawing_views_inside_one_another()
+}
+
+fn values_of_header(answer: &Response, name: &str) -> Vec<String> {
+    answer
+        .headers()
+        .get_all(name)
+        .iter()
+        .map(|value| value.to_str().unwrap().to_owned())
+        .collect()
+}
+
+#[tokio::test]
+async fn the_client_receives_the_document_with_the_headers_answered_to_the_url_it_requested_but_for_those_of_the_body()
+ {
+    let app = app_whose_layer_says_where_it_answered_and_keeps_only_an_appointment_out_of_caches(
+        Clinic::new(),
+    );
 
     let request = Request::get("/doctors/7/appointments/3")
         .body(Body::empty())
         .unwrap();
     let answer = app.oneshot(request).await.unwrap();
 
-    let headers_of = |name: &str| -> Vec<String> {
-        answer
-            .headers()
-            .get_all(name)
-            .iter()
-            .map(|value| value.to_str().unwrap().to_owned())
-            .collect()
-    };
-    assert_eq!(headers_of(CACHE_CONTROL.as_str()), ["no-store"]);
-    assert_eq!(headers_of(ANSWERED_AT), ["/doctors/7/appointments/3"]);
     assert_eq!(
-        headers_of(CONTENT_TYPE.as_str()),
+        values_of_header(&answer, CACHE_CONTROL.as_str()),
+        ["no-store"]
+    );
+    assert_eq!(
+        values_of_header(&answer, ANSWERED_AT),
+        ["/doctors/7/appointments/3"]
+    );
+    assert_eq!(
+        values_of_header(&answer, CONTENT_TYPE.as_str()),
         ["text/html; charset=utf-8"]
     );
-    assert_eq!(headers_of(ETAG.as_str()), ["/"]);
-    assert_eq!(headers_of(VARY.as_str()), ["cookie", "accept-encoding"]);
+    assert_eq!(values_of_header(&answer, ETAG.as_str()), ["/"]);
+    assert_eq!(
+        values_of_header(&answer, VARY.as_str()),
+        ["cookie", "accept-encoding"]
+    );
     let body = to_bytes(answer.into_body(), usize::MAX).await.unwrap();
     assert_eq!(body, APPOINTMENT_3_INSIDE_DOCTOR_7_INSIDE_THE_HOME);
 }
@@ -1022,37 +1040,30 @@ async fn a_use_case_that_fails_at_an_up_answers_its_status_and_its_failure_alone
 
 #[tokio::test]
 async fn a_failure_at_an_up_is_sent_with_the_headers_answered_at_that_up() {
-    let app = routes_of_every_url_type()
-        .router()
-        .unwrap()
-        .layer(middleware::from_fn(
-            say_where_it_answered_and_keep_only_an_appointment_out_of_caches,
-        ))
-        .with_state(Clinic::new().where_the_doctor_left(9))
-        .drawing_views_inside_one_another();
+    let app = app_whose_layer_says_where_it_answered_and_keeps_only_an_appointment_out_of_caches(
+        Clinic::new().where_the_doctor_left(9),
+    );
 
     let request = Request::get("/doctors/9/appointments/5")
         .body(Body::empty())
         .unwrap();
     let answer = app.oneshot(request).await.unwrap();
 
-    let headers_of = |name: &str| -> Vec<String> {
-        answer
-            .headers()
-            .get_all(name)
-            .iter()
-            .map(|value| value.to_str().unwrap().to_owned())
-            .collect()
-    };
     assert_eq!(answer.status(), StatusCode::NOT_FOUND);
-    assert_eq!(headers_of(CACHE_CONTROL.as_str()), ["public"]);
-    assert_eq!(headers_of(ANSWERED_AT), ["/doctors/9"]);
     assert_eq!(
-        headers_of(CONTENT_TYPE.as_str()),
+        values_of_header(&answer, CACHE_CONTROL.as_str()),
+        ["public"]
+    );
+    assert_eq!(values_of_header(&answer, ANSWERED_AT), ["/doctors/9"]);
+    assert_eq!(
+        values_of_header(&answer, CONTENT_TYPE.as_str()),
         ["text/html; charset=utf-8"]
     );
-    assert_eq!(headers_of(ETAG.as_str()), ["/doctors/9"]);
-    assert_eq!(headers_of(VARY.as_str()), ["accept-encoding"]);
+    assert_eq!(values_of_header(&answer, ETAG.as_str()), ["/doctors/9"]);
+    assert_eq!(
+        values_of_header(&answer, VARY.as_str()),
+        ["accept-encoding"]
+    );
 }
 
 #[tokio::test]
