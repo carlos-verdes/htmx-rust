@@ -1,4 +1,5 @@
 mod clinic_failure_page;
+mod status_of_each_kind;
 
 use std::sync::{Arc, Mutex};
 
@@ -14,13 +15,15 @@ use axum::{
     middleware::{self, Next},
     response::{IntoResponse, Redirect, Response},
 };
-use clinic_failure_page::{ClinicFailurePage, in_the_failure_page};
+use clinic_failure_page::{ClinicFailurePage, escaped_for_html, in_the_failure_page};
 use htmx_rust::{
     Answer, DrawViewsInsideOneAnother, Failure, Get, Html, MOST_VIEWS_ONE_INSIDE_ANOTHER, Outlet,
     PrintedUrl, Related, Relation, Resource, ResourceUrl, ResourceUrlAsText, UrlPattern, UrlRoutes,
-    View, actionable_error::Error,
+    View,
+    actionable_error::{Error, ErrorKind},
 };
-use proptest::prelude::*;
+use proptest::{prelude::*, sample::select};
+use status_of_each_kind::STATUS_OF_EACH_KIND;
 use tower::ServiceExt;
 
 const WHO_ASKS: &str = "who-asks";
@@ -29,10 +32,17 @@ const A_PATIENT: &str = "a patient";
 #[derive(Clone)]
 struct Clinic {
     visiting_doctors: Vec<u64>,
-    doctors_who_left: Vec<u64>,
+    doctor_it_fails_to_find: Option<DoctorTheClinicFailsToFind>,
     folders: Vec<Folder>,
     use_cases_asked: Arc<Mutex<Vec<UseCaseAsked>>>,
     requests_received: Arc<Mutex<Vec<RequestReceived>>>,
+}
+
+#[derive(Clone)]
+struct DoctorTheClinicFailsToFind {
+    doctor: u64,
+    kind_of_the_error: ErrorKind,
+    message_of_the_error: String,
 }
 
 /// A request as a controller received it: what it is for, and what axum's `OriginalUri` holds.
@@ -73,7 +83,7 @@ impl Clinic {
     fn new() -> Self {
         Self {
             visiting_doctors: Vec::new(),
-            doctors_who_left: Vec::new(),
+            doctor_it_fails_to_find: None,
             folders: Vec::new(),
             use_cases_asked: Arc::default(),
             requests_received: Arc::default(),
@@ -95,15 +105,37 @@ impl Clinic {
     }
 
     fn where_the_doctor_left(self, doctor: u64) -> Self {
+        self.that_fails_to_find_the_doctor_with(
+            doctor,
+            ErrorKind::NotFound,
+            &format!("doctor {doctor} left the clinic"),
+        )
+    }
+
+    fn that_fails_to_find_the_doctor_with(
+        self,
+        doctor: u64,
+        kind_of_the_error: ErrorKind,
+        message_of_the_error: &str,
+    ) -> Self {
         Self {
-            doctors_who_left: vec![doctor],
+            doctor_it_fails_to_find: Some(DoctorTheClinicFailsToFind {
+                doctor,
+                kind_of_the_error,
+                message_of_the_error: message_of_the_error.to_owned(),
+            }),
             ..self
         }
     }
 
     fn find_doctor(&self, doctor: u64) -> Result<Doctor, Error> {
-        if self.doctors_who_left.contains(&doctor) {
-            return Err(Error::not_found(format!("doctor {doctor} left the clinic")));
+        if let Some(it_fails_to_find) = &self.doctor_it_fails_to_find
+            && it_fails_to_find.doctor == doctor
+        {
+            return Err(Error::new(
+                it_fails_to_find.kind_of_the_error,
+                &it_fails_to_find.message_of_the_error,
+            ));
         }
         Ok(Doctor {
             doctor,
@@ -1109,6 +1141,28 @@ proptest! {
                  <h1>Doctor {doctor}</h1><section><p>Appointment {appointment}</p></section>\
                  </main></body></html>"
             )
+        );
+    }
+
+    #[test]
+    fn a_use_case_that_fails_at_an_up_answers_the_status_of_its_kind_with_what_its_error_displays_alone_and_asks_nothing_above(
+        (kind, status_of_the_kind) in select(STATUS_OF_EACH_KIND.to_vec()),
+        message in "[a-z]{12,24}[a-z <>&\"']{0,24}",
+    ) {
+        let clinic = Clinic::new().that_fails_to_find_the_doctor_with(9, kind, &message);
+        let app = app_of(&clinic);
+        let displayed = Error::new(kind, message).to_string();
+
+        let (status, html) = answered(status_and_html_answered_to_get(&app, "/doctors/9/appointments/5"));
+
+        prop_assert_eq!(status, status_of_the_kind);
+        prop_assert_eq!(
+            html,
+            in_the_failure_page(&kind.to_string(), &format!("<p>{}</p>", escaped_for_html(&displayed)))
+        );
+        prop_assert_eq!(
+            clinic.use_cases_asked(),
+            [asked_for("appointment 5 of doctor 9"), asked_for("doctor 9")]
         );
     }
 

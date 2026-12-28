@@ -1,4 +1,5 @@
 mod clinic_failure_page;
+mod status_of_each_kind;
 
 use std::{io, sync::Arc};
 
@@ -15,6 +16,7 @@ use htmx_rust::{
     actionable_error::{Error, ErrorKind},
 };
 use proptest::{prelude::*, sample::select};
+use status_of_each_kind::STATUS_OF_EACH_KIND;
 use tower::ServiceExt;
 
 const DOCTOR_THE_CLINIC_FINDS: u64 = 7;
@@ -130,22 +132,6 @@ async fn status_and_html_answered_for_the_doctor_it_fails_to_find(
     let answer = answer_to_get(&app_of(clinic), DOCTOR_THE_CLINIC_FAILS_TO_FIND).await;
     (answer.status(), html_of(answer).await)
 }
-
-const STATUS_OF_EACH_KIND: [(ErrorKind, StatusCode); 10] = [
-    (ErrorKind::InvalidInput, StatusCode::BAD_REQUEST),
-    (ErrorKind::Unauthorized, StatusCode::UNAUTHORIZED),
-    (ErrorKind::Forbidden, StatusCode::FORBIDDEN),
-    (ErrorKind::NotFound, StatusCode::NOT_FOUND),
-    (ErrorKind::Conflict, StatusCode::CONFLICT),
-    (
-        ErrorKind::BusinessRuleViolation,
-        StatusCode::UNPROCESSABLE_ENTITY,
-    ),
-    (ErrorKind::RateLimited, StatusCode::TOO_MANY_REQUESTS),
-    (ErrorKind::Internal, StatusCode::INTERNAL_SERVER_ERROR),
-    (ErrorKind::Unavailable, StatusCode::SERVICE_UNAVAILABLE),
-    (ErrorKind::Busy, StatusCode::SERVICE_UNAVAILABLE),
-];
 
 #[tokio::test]
 async fn a_use_case_that_fails_answers_the_status_of_the_kind_of_its_error() {
