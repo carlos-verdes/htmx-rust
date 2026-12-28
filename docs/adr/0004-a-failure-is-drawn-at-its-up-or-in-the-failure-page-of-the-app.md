@@ -10,7 +10,7 @@ The first failure ends what was being drawn, and its status is the status of the
 - **Any other `4xx`** is drawn in the outlet of the view at its `up`, as a resource is ([ADR 8](0008-the-library-draws-views-inside-one-another.md)): the request was wrong, and the app works. One that gives no `up` is drawn in the failure page.
 - **When a use case on that way up fails too**, the first failure, with its status, is drawn in the failure page: the views around it cannot be drawn.
 
-A user is shown of an error what it displays (`Display`), which holds nothing of an internal error. What it prints for a developer (`Debug`, `message()`) reaches no user.
+A user is shown of an error only what it displays (`Display`), which holds nothing of an internal error. Nothing else it holds for a developer (`Debug`, `message()`, its context, operation, location or source) reaches a user.
 
 HTTP requires a `WWW-Authenticate` header of a `401` ([RFC 9110, section 15.5.2](https://www.rfc-editor.org/rfc/rfc9110.html#section-15.5.2)). The layer of the app that signs in adds it: sign-in is the app's ([ADR 5](0005-forms-use-get-and-post-with-http-semantics.md)).
 

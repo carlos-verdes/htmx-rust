@@ -27,8 +27,10 @@ pub struct Failure {
 }
 
 impl Failure {
-    /// The error the use case gave. A view shows it to a user with `Display`, which holds
-    /// nothing of an internal error. `Debug` and [`Error::message`] are for a developer.
+    /// The error the use case gave. A view shows a user only what it displays (`Display`),
+    /// which holds nothing of an internal error. Nothing else it holds for a developer
+    /// (`Debug`, [`Error::message`], its context, operation, location or source) reaches a
+    /// user.
     ///
     /// ```
     /// use htmx_rust::{Failure, actionable_error::Error};

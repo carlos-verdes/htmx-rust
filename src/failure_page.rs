@@ -14,8 +14,9 @@ use crate::{Failure, Html, Outlet, View};
 /// It draws no URL: a view gets one only from the request or from a resource, and it receives
 /// neither.
 ///
-/// The view of a failure shows its error with `Display`, which holds nothing of an internal
-/// error. `Debug` and `message()` hold what only a developer may read:
+/// The view of a failure shows a user only what its error displays (`Display`), which holds
+/// nothing of an internal error. Nothing else the error holds for a developer (`Debug`,
+/// `message()`, its context, operation, location or source) reaches a user:
 ///
 #[cfg_attr(feature = "maud", doc = "```")]
 #[cfg_attr(not(feature = "maud"), doc = "```ignore")]
