@@ -55,7 +55,7 @@ What turns the resource a use case returned into an answer.
 _Avoid_: Responder, renderer
 
 **Answer**:
-What a presenter gives for a request: a status, a `Location` when the status needs one, and a view when there is something to show.
+What a request is answered with: a status, a `Location` when the status needs one, and a view when there is something to show.
 _Avoid_: Outcome, result
 
 **View**:
