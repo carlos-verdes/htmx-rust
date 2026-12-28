@@ -13,6 +13,7 @@ use std::error::Error;
 
 use axum::Router;
 use clinic::Clinic;
+use doctor::DoctorUrl;
 use doctors::DoctorsUrl;
 use failure_page::ClinicFailurePage;
 use home::HomeUrl;
@@ -36,6 +37,7 @@ fn router_of(clinic: Clinic) -> Result<Router, UrlRoutesAtOnePlace> {
     Ok(UrlRoutes::new(failure_page)
         .route_get_to::<HomeUrl>()
         .route_get_to::<DoctorsUrl>()
+        .route_get_to::<DoctorUrl>()
         .router()?
         .with_state(clinic)
         .drawing_views_inside_one_another())
