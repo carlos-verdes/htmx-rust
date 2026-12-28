@@ -2,7 +2,7 @@
 
 A view draws only what goes inside the outlet it is drawn in and knows nothing of what is around it, so one view can be shown in more than one container. Putting views together is the library's work: the view of what a use case returned is drawn in the outlet of the view shown at its `up` link, and so on until there is no `up`: that view is the whole document.
 
-The `up` link is given by the resource the use case returned ([ADR 2](0002-a-url-is-a-type-that-locates-a-resource.md)).
+The `up` link is given by what the use case returned ([ADR 2](0002-a-url-is-a-type-that-locates-a-resource.md)), a failure included: a missing appointment of a doctor gives that doctor as its `up`, as the appointment does, so the views around a failure are known ([ADR 4](0004-a-failure-is-drawn-in-the-failure-page-of-the-app.md)).
 
 Like every related URL, `up` is given only when the state allows it: what gives none is answered with its view alone. Only what a use case returned knows its `up`, so the library follows the way up while the request is served, from the view requested outwards: it asks the app for each `up` as a GET of its own, with the headers that were sent, so the routes and the layers of the app answer it as they answer a client. A URL type can be on its own way up, such as a folder inside a folder.
 

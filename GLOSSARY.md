@@ -31,7 +31,7 @@ The preferred one among the URLs a resource is found at, given by the resource.
 _Avoid_: Self (the URL of the request), permalink
 
 **Related URL**:
-A URL that a resource, or any part of it, gives with a relation and only when its state allows it: the next page of what a search found, the doctor of an appointment.
+A URL that what a use case returned, a resource or a failure, or any part of it gives with a relation and only when its state allows it: the next page of what a search found, the doctor of an appointment.
 _Avoid_: Action
 
 **Relation**:
@@ -47,7 +47,7 @@ What answers one method at one URL.
 _Avoid_: Handler, action, endpoint
 
 **Failure**:
-What a use case gives when it fails, in the place of a resource: its error, whose kind gives the status of the answer. It is found at no URL, so it is no resource.
+What a use case gives when it fails, in the place of a resource: its error, whose kind gives the status of the answer, and its related URLs, given as a resource gives its own. It is found at no URL, so it is no resource.
 _Avoid_: Error (what a failure holds), exception
 
 **Presenter**:
