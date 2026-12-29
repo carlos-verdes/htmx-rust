@@ -11,11 +11,11 @@ The kind of an error gives the status of the answer, in the library: `InvalidInp
 
 The app gives its routes one failure page for every error: the view of a failure, and the whole document around it, which draws that view in its outlet and writes its title. An app that gives none does not compile, and the library has none of its own ([ADR 3](0003-the-core-emits-no-markup.md)). The failure page is pure, as a view is ([ADR 7](0007-a-controller-a-presenter-and-a-view-each-do-one-thing.md)): it calls no use case, so it is drawn when none of them answers. A document that does not hold what the view of the failure drew answers `500`.
 
-The first failure ends what was being drawn, and its status is the status of the answer. Where an error is drawn depends on its status:
+The first failure ends what was being drawn, and its status is the status of the answer. Where an error is drawn depends on its status, and is the same for the error of the URL the client requested and for the error of an `up` of a resource: the same error is drawn the same way whichever URL reached it.
 
 - **A `5xx` or a `429`** is drawn in the failure page, and no other use case is called: the app is failing, or asked for fewer requests.
-- **Any other `4xx`** is drawn in the outlet of the view at its `up`, as a resource is ([ADR 8](0008-the-library-draws-views-inside-one-another.md)): the request was wrong, and the app works. One that gives no `up` is drawn in the failure page.
-- **When a use case on that way up fails too**, the first failure, with its status, is drawn in the failure page: the views around it cannot be drawn.
+- **Any other `4xx`** is drawn in the outlet of the view at its `up`, as a resource is ([ADR 8](0008-the-library-draws-views-inside-one-another.md)): the request was wrong, and the app works, so the views around it can be drawn. One that gives no `up` is drawn in the failure page.
+- **When a use case on the way up of an error fails too**, the first error, with its status, is drawn in the failure page: the views around it cannot be drawn.
 
 A user is shown of an error only what it displays (`Display`), which holds nothing of an internal error. Nothing else it holds for a developer (`Debug`, `message()`, its context, operation, location or source) reaches a user.
 
