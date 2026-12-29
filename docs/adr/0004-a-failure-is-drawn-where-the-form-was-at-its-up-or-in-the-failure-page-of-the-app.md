@@ -1,9 +1,9 @@
 # A failure is drawn where the form was, at its `up`, or in the one failure page of the app
 
-A controller gives a resource or a failure ([ADR 7](0007-a-controller-a-presenter-and-a-view-each-do-one-thing.md)), and a failure is one type, for GET and for POST. It is one of two things:
+A controller gives a resource or a failure ([ADR 7](0007-a-controller-a-presenter-and-a-view-each-do-one-thing.md)), and a failure is one type, for GET and for POST. A failure says what happened, and gives all the information the app can provide to fix it. It is one of two things:
 
 - **An error**, that of a use case that failed: the `Error` of [`actionable-error`](https://docs.rs/actionable-error), with no error type for each resource, and its related URLs, given as a resource gives its own ([ADR 2](0002-a-url-is-a-type-that-locates-a-resource.md)).
-- **A rejected form**: what is wrong with each field of a form, and with the form as a whole. Forms are sent with both methods ([ADR 5](0005-forms-use-get-and-post-with-http-semantics.md)), so a GET rejects its form as a POST does, and one type of failure serves both.
+- **A rejected form**: what is wrong with each field of a form, and with the form as a whole, with what was typed. Forms are sent with both methods ([ADR 5](0005-forms-use-get-and-post-with-http-semantics.md)), so a GET rejects its form as a POST does, and one type of failure serves both.
 
 A rejected form answers `422` and is drawn where the form was, in the place of the view that holds it, with what was typed ([ADR 5](0005-forms-use-get-and-post-with-http-semantics.md)). It is never drawn in the failure page: a form the user can correct must come back with what was typed, which a failure page cannot show.
 

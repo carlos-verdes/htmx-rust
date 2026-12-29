@@ -47,7 +47,7 @@ What answers one method at one URL.
 _Avoid_: Handler, action, endpoint
 
 **Failure**:
-What a controller gives in the place of a resource, one type for every method. It is one of two things: the error of a use case that failed, whose kind gives the status of the answer, with its related URLs, given as a resource gives its own; or a rejected form. It is found at no URL, so it is no resource.
+What a controller gives in the place of a resource, one type for every method: it says what happened, and gives all the information the app can provide to fix it. It is one of two things: the error of a use case that failed, whose kind gives the status of the answer, with what it displays and its related URLs, given as a resource gives its own; or a rejected form, with what is wrong with each field and with the form as a whole, and what was typed. It is found at no URL, so it is no resource.
 _Avoid_: Error (one of the two things a failure is), exception
 
 **Rejected form**:
