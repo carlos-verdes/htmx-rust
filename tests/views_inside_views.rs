@@ -1071,7 +1071,7 @@ async fn a_use_case_that_fails_at_an_up_answers_its_status_and_its_failure_alone
 }
 
 #[tokio::test]
-async fn a_failure_at_an_up_is_sent_with_the_headers_answered_at_that_up() {
+async fn a_failure_at_an_up_is_sent_whole_with_its_own_headers_and_none_answered_before_it() {
     let app = app_whose_layer_says_where_it_answered_and_keeps_only_an_appointment_out_of_caches(
         Clinic::new().where_the_doctor_left(9),
     );
