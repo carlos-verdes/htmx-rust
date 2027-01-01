@@ -32,14 +32,15 @@ pub const MOST_VIEWS_ONE_INSIDE_ANOTHER: usize = 16;
 /// or the `404` of a URL with no route, is what the client receives, and so is an answer a
 /// layer made other than `200`. axum's `OriginalUri` stays the URL the client requested.
 ///
-/// A use case that fails on the way up ends it: the client receives what was answered at that
-/// `up`, the status of the failure with the failure in the app's
-/// [`FailurePage`](crate::FailurePage) and the headers answered there. What was drawn inside is
-/// not sent, and no `up` above is asked for.
+/// A use case that fails on the way up ends it: the client receives the answer of that
+/// failure, whole, its status, its headers and its body, which is the failure in the app's
+/// [`FailurePage`](crate::FailurePage). What had been answered before it is not sent, and
+/// neither are its headers, and no `up` above is asked for.
 ///
-/// The client receives the headers of the answer to the URL it requested, but for those that
-/// describe the body (`Content-Type`, `Content-Encoding`, `Content-Language`, `Content-Length`,
-/// `ETag`, `Last-Modified`), which come with the document, and with the `Vary` of both.
+/// A document with no failure is sent with the headers of the answer to the URL requested,
+/// but for those that describe the body (`Content-Type`, `Content-Encoding`,
+/// `Content-Language`, `Content-Length`, `ETag`, `Last-Modified`), which come with the
+/// document, and with the `Vary` of both.
 ///
 /// ```
 /// use axum::Router;

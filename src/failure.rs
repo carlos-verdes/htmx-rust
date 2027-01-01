@@ -1,9 +1,10 @@
 use actionable_error::{Error, ErrorKind};
 use axum::http::StatusCode;
 
-/// What a use case gives when it fails: its error. A controller returns one in the place of
-/// its resource, and `?` makes one from an [`Error`]. It is found at no URL, so it is no
-/// [`Resource`](crate::Resource).
+/// What a controller returns in the place of its resource: it says what happened, and gives
+/// all the information the app can provide to fix it. Today it is the error of a use case
+/// that failed, and `?` makes one from an [`Error`]; it gives no related URL yet, and it is
+/// never a rejected form. It is found at no URL, so it is no [`Resource`](crate::Resource).
 ///
 /// ```
 /// use htmx_rust::{Failure, actionable_error::Error};

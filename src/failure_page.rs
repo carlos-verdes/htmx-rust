@@ -5,14 +5,14 @@ use axum::{
 
 use crate::{Failure, Html, Outlet, View};
 
-/// The one page an app has for every failure, which it gives to its routes
+/// The one page an app has for every failure that is an error, which it gives to its routes
 /// ([`UrlRoutes::new`](crate::UrlRoutes::new)): the view of a failure, and the whole document
 /// around that view.
 ///
 /// It is pure, as a view is: it does not wait, cannot fail, and sees neither the request nor
 /// the application's state. It calls no use case, so it is drawn when none of them answers.
-/// It draws no URL: a view gets one only from the request or from a resource, and it receives
-/// neither.
+/// It draws no URL yet: it gets one only from what a use case returned, or it is the URL the
+/// client requested, and today a failure gives none and the library gives it none.
 ///
 /// The view of a failure shows a user only what its error displays (`Display`), which holds
 /// nothing of an internal error. Nothing else the error holds for a developer (`Debug`,

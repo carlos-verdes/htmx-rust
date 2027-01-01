@@ -60,7 +60,7 @@ pub trait Get: ResourceUrl {
     type View: View;
 
     /// The controller: receives its URL, calls one use case, and is the only piece that waits.
-    /// It returns the resource the use case returned, or its [`Failure`] when the use case
+    /// It returns the resource the use case returned, or a [`Failure`] when the use case
     /// failed, which `?` makes from the error. The library then answers the status of that
     /// error's kind, with the failure drawn in the app's [`FailurePage`](crate::FailurePage),
     /// and calls no presenter.
