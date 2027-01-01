@@ -15,8 +15,10 @@ use htmx_rust::{
     UrlRoutes, View,
     actionable_error::{Error, ErrorKind, ErrorStatus},
 };
-use proptest::{prelude::*, sample::select};
-use status_of_each_kind::STATUS_OF_EACH_KIND;
+use proptest::prelude::*;
+use status_of_each_kind::{
+    A_MESSAGE_THAT_HTML_READS_AS_TEXT, STATUS_OF_EACH_KIND, a_kind_and_its_status,
+};
 use tower::ServiceExt;
 
 const DOCTOR_THE_CLINIC_FINDS: u64 = 7;
@@ -322,16 +324,11 @@ fn html_answered_for_the_doctor_it_fails_to_find_with(kind: ErrorKind, message: 
 }
 
 const A_MESSAGE_WITH_WHAT_HTML_READS_AS_MARKUP: &str = "[a-z]{12,24}[a-z <>&\"']{0,24}";
-const A_MESSAGE_THAT_HTML_READS_AS_TEXT: &str = "[a-z]{12,24}[a-z ]{0,24}";
-
-fn a_kind() -> impl Strategy<Value = ErrorKind> {
-    select(STATUS_OF_EACH_KIND.map(|(kind, _)| kind).to_vec())
-}
 
 proptest! {
     #[test]
     fn a_failure_displays_what_its_error_displays_as_it_was_written_whatever_its_kind_and_its_message(
-        kind in a_kind(),
+        (kind, _status_of_the_kind) in a_kind_and_its_status(),
         message in A_MESSAGE_WITH_WHAT_HTML_READS_AS_MARKUP,
     ) {
         let displayed_by_the_error = Error::new(kind, message.clone()).to_string();
@@ -343,7 +340,7 @@ proptest! {
 
     #[test]
     fn what_a_failure_displays_is_drawn_whatever_its_kind_and_its_message(
-        kind in a_kind(),
+        (kind, _status_of_the_kind) in a_kind_and_its_status(),
         message in A_MESSAGE_THAT_HTML_READS_AS_TEXT,
     ) {
         let displayed = Failure::from(Error::new(kind, message.clone())).to_string();

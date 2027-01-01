@@ -22,8 +22,8 @@ use htmx_rust::{
     View,
     actionable_error::{Error, ErrorKind},
 };
-use proptest::{prelude::*, sample::select};
-use status_of_each_kind::STATUS_OF_EACH_KIND;
+use proptest::prelude::*;
+use status_of_each_kind::{A_MESSAGE_THAT_HTML_READS_AS_TEXT, a_kind_and_its_status};
 use tower::ServiceExt;
 
 const WHO_ASKS: &str = "who-asks";
@@ -1146,8 +1146,8 @@ proptest! {
 
     #[test]
     fn a_use_case_that_fails_at_an_up_answers_the_status_of_its_kind_with_what_its_error_displays_alone_and_asks_nothing_above(
-        (kind, status_of_the_kind) in select(STATUS_OF_EACH_KIND.to_vec()),
-        message in "[a-z]{12,24}[a-z ]{0,24}",
+        (kind, status_of_the_kind) in a_kind_and_its_status(),
+        message in A_MESSAGE_THAT_HTML_READS_AS_TEXT,
     ) {
         let clinic = Clinic::new().that_fails_to_find_the_doctor_with(9, kind, &message);
         let app = app_of(&clinic);
