@@ -1,7 +1,9 @@
+mod answered;
 mod clinic_failure_page;
 
 use std::sync::{Arc, Mutex};
 
+use answered::answered;
 use axum::{
     Router,
     body::{Body, Bytes, to_bytes},
@@ -250,12 +252,11 @@ proptest! {
         query in "((patient|page|mode)(=([0-9a-z+=/?:@]|%[0-9A-F]{2}){0,3})?&){0,3}",
     ) {
         let app = app(&Clinic::default());
-        let runtime = tokio::runtime::Builder::new_current_thread().build().unwrap();
         let printed_path_and_query = format!("/doctors/7/appointments?{query}");
         let another_spelling = format!("/doctors/007/appointments?{query}");
 
-        let at_the_printed_path = runtime.block_on(answer_of_get(&app, &printed_path_and_query));
-        let at_another_spelling = runtime.block_on(answer_of_get(&app, &another_spelling));
+        let at_the_printed_path = answered(answer_of_get(&app, &printed_path_and_query));
+        let at_another_spelling = answered(answer_of_get(&app, &another_spelling));
 
         if at_the_printed_path.status() == StatusCode::OK {
             prop_assert_eq!(at_another_spelling.status(), StatusCode::PERMANENT_REDIRECT);

@@ -1,7 +1,9 @@
+mod answered;
 mod clinic_failure_page;
 
 use std::sync::{Arc, Mutex};
 
+use answered::answered;
 use axum::{
     Router,
     body::{Body, Bytes, to_bytes},
@@ -530,14 +532,13 @@ proptest! {
         let clinic = Clinic::seaside();
         let app = app_that_answers::<DoctorUrl>(&clinic);
         let printed_url = format!("/doctors/{doctor}");
-        let runtime = tokio::runtime::Builder::new_current_thread().build().unwrap();
 
-        let response = runtime.block_on(answer_of_get(&app, &another_spelling));
+        let response = answered(answer_of_get(&app, &another_spelling));
 
         prop_assert_eq!(response.status(), StatusCode::PERMANENT_REDIRECT);
         prop_assert_eq!(location(&response), &printed_url);
         prop_assert_eq!(clinic.doctors_asked_for(), NO_DOCTOR);
-        let response = runtime.block_on(answer_of_get(&app, &printed_url));
+        let response = answered(answer_of_get(&app, &printed_url));
         prop_assert_eq!(response.status(), StatusCode::OK);
         prop_assert_eq!(clinic.doctors_asked_for(), [doctor]);
     }

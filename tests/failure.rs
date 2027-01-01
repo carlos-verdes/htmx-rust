@@ -1,8 +1,10 @@
+mod answered;
 mod clinic_failure_page;
 mod status_of_each_kind;
 
 use std::{io, sync::Arc, time::Duration};
 
+use answered::answered;
 use axum::{
     Router,
     body::{Body, to_bytes},
@@ -322,10 +324,7 @@ fn html_answered_for_the_doctor_it_fails_to_find_with(kind: ErrorKind, message: 
     let message = message.to_owned();
     let clinic =
         Clinic::that_fails_to_find_a_doctor_with(move || Error::new(kind, message.clone()));
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .build()
-        .unwrap();
-    let (_, html) = runtime.block_on(status_and_html_answered_for_the_doctor_it_fails_to_find(
+    let (_, html) = answered(status_and_html_answered_for_the_doctor_it_fails_to_find(
         clinic,
     ));
     html

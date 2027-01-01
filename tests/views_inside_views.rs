@@ -1,8 +1,10 @@
+mod answered;
 mod clinic_failure_page;
 mod status_of_each_kind;
 
 use std::sync::{Arc, Mutex};
 
+use answered::answered;
 use axum::{
     Router,
     body::{Body, to_bytes},
@@ -1128,13 +1130,6 @@ async fn a_use_case_that_fails_is_answered_in_the_failure_page_by_an_app_that_do
             that_the_doctor_left_in_the_failure_page(9)
         )
     );
-}
-
-fn answered<Answered>(request_answered: impl Future<Output = Answered>) -> Answered {
-    tokio::runtime::Builder::new_current_thread()
-        .build()
-        .unwrap()
-        .block_on(request_answered)
 }
 
 proptest! {
