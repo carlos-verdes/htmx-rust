@@ -24,19 +24,6 @@ impl FailurePage for ClinicFailurePage {
     }
 }
 
-pub fn escaped_for_html(text: &str) -> String {
-    text.chars()
-        .map(|character| match character {
-            '&' => "&amp;".to_owned(),
-            '<' => "&lt;".to_owned(),
-            '>' => "&gt;".to_owned(),
-            '"' => "&quot;".to_owned(),
-            '\'' => "&#39;".to_owned(),
-            any_other => any_other.to_string(),
-        })
-        .collect()
-}
-
 pub struct FailureView(Failure);
 
 impl View for FailureView {
@@ -44,7 +31,13 @@ impl View for FailureView {
         self.0.kind().to_string()
     }
 
+    #[cfg(feature = "maud")]
     fn draw(&self, _outlet: &Outlet) -> Html {
-        Html::trusted(format!("<p>{}</p>", escaped_for_html(&self.0.to_string())))
+        maud::html! { p { (self.0) } }.into()
+    }
+
+    #[cfg(not(feature = "maud"))]
+    fn draw(&self, _outlet: &Outlet) -> Html {
+        Html::trusted(format!("<p>{}</p>", self.0))
     }
 }

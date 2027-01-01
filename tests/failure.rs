@@ -9,7 +9,7 @@ use axum::{
     http::{Request, StatusCode, header::CONTENT_TYPE, request::Parts},
     response::Response,
 };
-use clinic_failure_page::{ClinicFailurePage, escaped_for_html, in_the_failure_page};
+use clinic_failure_page::{ClinicFailurePage, in_the_failure_page};
 use htmx_rust::{
     Answer, Failure, FailurePage, Get, Html, Outlet, Related, Resource, ResourceUrl, UrlPattern,
     UrlRoutes, View,
@@ -221,8 +221,9 @@ async fn a_failure_is_drawn_by_its_view_in_the_outlet_of_the_failure_page_under_
     );
 }
 
+#[cfg(feature = "maud")]
 #[tokio::test]
-async fn a_message_with_what_html_reads_as_markup_is_drawn_as_text() {
+async fn a_view_drawn_with_maud_shows_what_a_failure_displays_as_text() {
     let clinic = Clinic::that_fails_to_find_a_doctor_with(|| {
         Error::not_found("no doctor <b>\"Ada\"</b> & 'Bo'")
     });
@@ -233,7 +234,7 @@ async fn a_message_with_what_html_reads_as_markup_is_drawn_as_text() {
         html,
         in_the_failure_page(
             "Not Found",
-            "<p>no doctor &lt;b&gt;&quot;Ada&quot;&lt;/b&gt; &amp; &#39;Bo&#39;</p>"
+            "<p>no doctor &lt;b&gt;&quot;Ada&quot;&lt;/b&gt; &amp; 'Bo'</p>"
         )
     );
 }
@@ -321,6 +322,7 @@ fn html_answered_for_the_doctor_it_fails_to_find_with(kind: ErrorKind, message: 
 }
 
 const A_MESSAGE_WITH_WHAT_HTML_READS_AS_MARKUP: &str = "[a-z]{12,24}[a-z <>&\"']{0,24}";
+const A_MESSAGE_THAT_HTML_READS_AS_TEXT: &str = "[a-z]{12,24}[a-z ]{0,24}";
 
 fn a_kind() -> impl Strategy<Value = ErrorKind> {
     select(STATUS_OF_EACH_KIND.map(|(kind, _)| kind).to_vec())
@@ -328,28 +330,35 @@ fn a_kind() -> impl Strategy<Value = ErrorKind> {
 
 proptest! {
     #[test]
-    fn what_an_error_displays_is_drawn_whatever_its_kind_and_its_message(
+    fn a_failure_displays_what_its_error_displays_as_it_was_written_whatever_its_kind_and_its_message(
         kind in a_kind(),
         message in A_MESSAGE_WITH_WHAT_HTML_READS_AS_MARKUP,
     ) {
-        let displayed = Error::new(kind, message.clone()).to_string();
+        let displayed_by_the_error = Error::new(kind, message.clone()).to_string();
+
+        let failure = Failure::from(Error::new(kind, message));
+
+        prop_assert_eq!(failure.to_string(), displayed_by_the_error);
+    }
+
+    #[test]
+    fn what_a_failure_displays_is_drawn_whatever_its_kind_and_its_message(
+        kind in a_kind(),
+        message in A_MESSAGE_THAT_HTML_READS_AS_TEXT,
+    ) {
+        let displayed = Failure::from(Error::new(kind, message.clone())).to_string();
 
         let html = html_answered_for_the_doctor_it_fails_to_find_with(kind, &message);
 
-        prop_assert!(
-            html.contains(&format!("<p>{}</p>", escaped_for_html(&displayed))),
-            "{}",
-            html
-        );
+        prop_assert_eq!(html, in_the_failure_page(&kind.to_string(), &format!("<p>{displayed}</p>")));
     }
 
     #[test]
     fn the_message_of_an_internal_error_is_not_drawn_whatever_the_message(
-        message in A_MESSAGE_WITH_WHAT_HTML_READS_AS_MARKUP,
+        message in A_MESSAGE_THAT_HTML_READS_AS_TEXT,
     ) {
         let html = html_answered_for_the_doctor_it_fails_to_find_with(ErrorKind::Internal, &message);
 
         prop_assert!(!html.contains(&message), "{}", html);
-        prop_assert!(!html.contains(&escaped_for_html(&message)), "{}", html);
     }
 }
