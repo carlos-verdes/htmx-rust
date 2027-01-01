@@ -172,27 +172,38 @@ fn a_failure_gives_the_status_of_the_kind_of_its_error() {
 }
 
 #[test]
-fn a_failure_gives_the_kind_of_its_error_and_whether_and_when_to_retry() {
-    let in_a_minute = Duration::from_secs(60);
-    let closed_for_a_minute =
-        Failure::from(Error::unavailable("the clinic is closed").with_retry_after(in_a_minute));
-    let closed_after_every_retry =
-        Failure::from(Error::unavailable("the clinic is closed").mark_retry_exhausted());
-    let doctor_not_found = Failure::from(Error::not_found("the doctor was not found"));
+fn a_failure_gives_the_kind_of_its_error() {
+    let failure = Failure::from(Error::not_found("the doctor was not found"));
 
-    assert_eq!(closed_for_a_minute.kind(), ErrorKind::Unavailable);
+    assert_eq!(failure.kind(), ErrorKind::NotFound);
+}
+
+#[test]
+fn a_failure_of_a_permanent_error_says_the_request_is_not_worth_sending_again() {
+    let failure = Failure::from(Error::not_found("the doctor was not found"));
+
+    assert_eq!(failure.error_status(), ErrorStatus::Permanent);
+}
+
+#[test]
+fn a_failure_of_a_temporary_error_gives_the_wait_the_use_case_gave() {
+    let in_a_minute = Duration::from_secs(60);
+    let failure =
+        Failure::from(Error::unavailable("the clinic is closed").with_retry_after(in_a_minute));
+
     assert_eq!(
-        closed_for_a_minute.error_status(),
+        failure.error_status(),
         ErrorStatus::Temporary {
             retry_after: Some(in_a_minute)
         }
     );
-    assert_eq!(
-        closed_after_every_retry.error_status(),
-        ErrorStatus::RetryExhausted
-    );
-    assert_eq!(doctor_not_found.kind(), ErrorKind::NotFound);
-    assert_eq!(doctor_not_found.error_status(), ErrorStatus::Permanent);
+}
+
+#[test]
+fn a_failure_of_an_error_whose_every_retry_failed_says_so() {
+    let failure = Failure::from(Error::unavailable("the clinic is closed").mark_retry_exhausted());
+
+    assert_eq!(failure.error_status(), ErrorStatus::RetryExhausted);
 }
 
 #[test]
