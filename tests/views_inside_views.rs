@@ -108,7 +108,7 @@ impl Clinic {
         self.that_fails_to_find_the_doctor_with(
             doctor,
             ErrorKind::NotFound,
-            &format!("doctor {doctor} left the clinic"),
+            &message_that_the_doctor_left(doctor),
         )
     }
 
@@ -1031,8 +1031,15 @@ async fn a_view_on_the_way_up_that_asks_what_is_inside_it_and_does_not_draw_it_a
     assert_get_answers_500_with_nothing_drawn(&app, "/folders/notes").await;
 }
 
-fn doctor_9_left_in_the_failure_page() -> String {
-    in_the_failure_page("Not Found", "<p>doctor 9 left the clinic</p>")
+fn message_that_the_doctor_left(doctor: u64) -> String {
+    format!("doctor {doctor} left the clinic")
+}
+
+fn that_the_doctor_left_in_the_failure_page(doctor: u64) -> String {
+    in_the_failure_page(
+        "Not Found",
+        &format!("<p>{}</p>", message_that_the_doctor_left(doctor)),
+    )
 }
 
 #[tokio::test]
@@ -1044,7 +1051,10 @@ async fn a_use_case_that_fails_at_the_url_requested_is_answered_in_the_failure_p
 
     assert_eq!(
         (status, html),
-        (StatusCode::NOT_FOUND, doctor_9_left_in_the_failure_page())
+        (
+            StatusCode::NOT_FOUND,
+            that_the_doctor_left_in_the_failure_page(9)
+        )
     );
     assert_eq!(clinic.use_cases_asked(), [asked_for("doctor 9")]);
 }
@@ -1059,7 +1069,10 @@ async fn a_use_case_that_fails_at_an_up_answers_its_status_and_its_failure_alone
 
     assert_eq!(
         (status, html),
-        (StatusCode::NOT_FOUND, doctor_9_left_in_the_failure_page())
+        (
+            StatusCode::NOT_FOUND,
+            that_the_doctor_left_in_the_failure_page(9)
+        )
     );
     assert_eq!(
         clinic.use_cases_asked(),
@@ -1110,7 +1123,10 @@ async fn a_use_case_that_fails_is_answered_in_the_failure_page_by_an_app_that_do
 
     assert_eq!(
         (status, html),
-        (StatusCode::NOT_FOUND, doctor_9_left_in_the_failure_page())
+        (
+            StatusCode::NOT_FOUND,
+            that_the_doctor_left_in_the_failure_page(9)
+        )
     );
 }
 
