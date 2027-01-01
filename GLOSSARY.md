@@ -47,8 +47,12 @@ What answers one method at one URL.
 _Avoid_: Handler, action, endpoint
 
 **Failure**:
-What a use case gives when it fails, in the place of a resource: its error, whose kind gives the status of the answer, and its related URLs, given as a resource gives its own. It is found at no URL, so it is no resource.
-_Avoid_: Error (what a failure holds), exception
+What a controller gives in the place of a resource, one type for every method: it says what happened, and gives all the information the app can provide to fix it. It is one of two things: the error of a use case that failed, whose kind gives the status of the answer, with what it displays and its related URLs, given as a resource gives its own; or a rejected form, with what is wrong with each field and with the form as a whole, and what was typed. It is found at no URL, so it is no resource.
+_Avoid_: Error (one of the two things a failure is), exception
+
+**Rejected form**:
+The failure of a form the user can correct: what is wrong with each of its fields, and with the form as a whole. It answers `422` and is drawn where the form was, with what was typed, never in the failure page.
+_Avoid_: Validation error, form error, invalid form
 
 **Presenter**:
 What turns the resource a use case returned into an answer.
@@ -67,5 +71,5 @@ The one place in a view where another view is drawn: the URL decides which, not 
 _Avoid_: Slot, frame, placeholder
 
 **Failure page**:
-The one page an app has for every failure: the view of the failure, and the whole document around it, with an outlet where that view is drawn.
+The one page an app has for every failure that is an error: the view of the failure, and the whole document around it, with an outlet where that view is drawn.
 _Avoid_: Error page, error view, fallback

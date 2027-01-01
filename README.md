@@ -24,7 +24,7 @@ REST describes the web of pages, links and forms. htmx-rust holds an app to its 
 | REST constraint | In htmx-rust |
 |---|---|
 | **Stateless**: a request carries all that is needed to understand it | The URL is the state. Nothing about what the browser shows lives in a session or in JavaScript memory. |
-| **Identification of resources** | Every resource is found at a URL, and a URL always shows the same thing, on a click and on a refresh. |
+| **Identification of resources** | Every resource is found at a URL, and what a URL shows is the same on a click and on a refresh. |
 | **Manipulation through representations** | The server sends HTML: the resource itself, ready to show, not data for the browser to assemble. |
 | **Self-descriptive messages** | Real status codes. The kind of a use case's error gives the status: a missing resource is a 404, drawn in the outlet of the view at its `up`, or in the app's failure page. |
 | **Hypermedia as the engine of application state** | Plain `<a href>` links and plain forms. A resource gives its own links, each with a relation and only when its state allows it, made from its URL types, not by hand. A view gets a URL only from a resource or from the request. |
