@@ -1,7 +1,7 @@
 mod clinic_failure_page;
 mod status_of_each_kind;
 
-use std::{io, sync::Arc};
+use std::{io, sync::Arc, time::Duration};
 
 use axum::{
     Router,
@@ -13,7 +13,7 @@ use clinic_failure_page::{ClinicFailurePage, escaped_for_html, in_the_failure_pa
 use htmx_rust::{
     Answer, Failure, FailurePage, Get, Html, Outlet, Related, Resource, ResourceUrl, UrlPattern,
     UrlRoutes, View,
-    actionable_error::{Error, ErrorKind},
+    actionable_error::{Error, ErrorKind, ErrorStatus},
 };
 use proptest::{prelude::*, sample::select};
 use status_of_each_kind::STATUS_OF_EACH_KIND;
@@ -151,6 +151,55 @@ fn a_failure_gives_the_status_of_the_kind_of_its_error() {
         let failure = Failure::from(Error::new(kind, "it failed"));
 
         assert_eq!(failure.status_code(), status_of_the_kind, "{kind}");
+    }
+}
+
+#[test]
+fn a_failure_gives_the_kind_of_its_error_and_whether_and_when_to_retry() {
+    let in_a_minute = Duration::from_secs(60);
+    let closed_for_a_minute =
+        Failure::from(Error::unavailable("the clinic is closed").with_retry_after(in_a_minute));
+    let closed_after_every_retry =
+        Failure::from(Error::unavailable("the clinic is closed").mark_retry_exhausted());
+    let doctor_not_found = Failure::from(Error::not_found("the doctor was not found"));
+
+    assert_eq!(closed_for_a_minute.kind(), ErrorKind::Unavailable);
+    assert_eq!(
+        closed_for_a_minute.error_status(),
+        ErrorStatus::Temporary {
+            retry_after: Some(in_a_minute)
+        }
+    );
+    assert_eq!(
+        closed_after_every_retry.error_status(),
+        ErrorStatus::RetryExhausted
+    );
+    assert_eq!(doctor_not_found.kind(), ErrorKind::NotFound);
+    assert_eq!(doctor_not_found.error_status(), ErrorStatus::Permanent);
+}
+
+#[test]
+fn a_failure_prints_nothing_its_error_holds_for_a_developer_with_display_or_with_debug() {
+    let failure = Failure::from(
+        Error::internal("the table of doctors has no such row")
+            .with_operation("select_doctor")
+            .with_context("host", "db-1.internal")
+            .with_source(io::Error::other("connection reset by peer")),
+    );
+
+    let displayed = failure.to_string();
+    let debugged = format!("{failure:?} {failure:#?}");
+
+    assert_eq!(displayed, "Internal server error");
+    assert!(debugged.contains("Internal server error"), "{debugged}");
+    for known_only_to_a_developer in [
+        "the table of doctors has no such row",
+        "select_doctor",
+        "db-1.internal",
+        "connection reset by peer",
+        file!(),
+    ] {
+        assert!(!debugged.contains(known_only_to_a_developer), "{debugged}");
     }
 }
 

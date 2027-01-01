@@ -66,11 +66,11 @@ where
     /// #
     /// # impl View for FailureView {
     /// #     fn title(&self) -> String {
-    /// #         self.0.error().kind().to_string()
+    /// #         self.0.kind().to_string()
     /// #     }
     /// #
     /// #     fn draw(&self, _outlet: &Outlet) -> Html {
-    /// #         Html::trusted(format!("<h1>{}</h1>", self.0.error().kind()))
+    /// #         Html::trusted(format!("<h1>{}</h1>", self.0.kind()))
     /// #     }
     /// # }
     ///

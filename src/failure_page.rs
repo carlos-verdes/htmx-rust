@@ -14,9 +14,9 @@ use crate::{Failure, Html, Outlet, View};
 /// It draws no URL yet: it gets one only from what a use case returned, or it is the URL the
 /// client requested, and today a failure gives none and the library gives it none.
 ///
-/// The view of a failure shows a user only what its error displays (`Display`), which holds
-/// nothing of an internal error. Nothing else the error holds for a developer (`Debug`,
-/// `message()`, its context, operation, location or source) reaches a user:
+/// The view of a failure reaches only what is safe to show a user: what the failure displays
+/// (`Display`), which holds nothing of an internal error, its kind, and whether and when to
+/// retry. What the error holds for a developer cannot be reached from a [`Failure`]:
 ///
 #[cfg_attr(feature = "maud", doc = "```")]
 #[cfg_attr(not(feature = "maud"), doc = "```ignore")]
@@ -53,11 +53,11 @@ use crate::{Failure, Html, Outlet, View};
 ///
 /// impl View for FailureView {
 ///     fn title(&self) -> String {
-///         self.0.error().kind().to_string()
+///         self.0.kind().to_string()
 ///     }
 ///
 ///     fn draw(&self, _outlet: &Outlet) -> Html {
-///         html! { p { (self.0.error()) } }.into()
+///         html! { p { (self.0) } }.into()
 ///     }
 /// }
 ///

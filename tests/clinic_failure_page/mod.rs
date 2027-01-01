@@ -41,13 +41,10 @@ pub struct FailureView(Failure);
 
 impl View for FailureView {
     fn title(&self) -> String {
-        self.0.error().kind().to_string()
+        self.0.kind().to_string()
     }
 
     fn draw(&self, _outlet: &Outlet) -> Html {
-        Html::trusted(format!(
-            "<p>{}</p>",
-            escaped_for_html(&self.0.error().to_string())
-        ))
+        Html::trusted(format!("<p>{}</p>", escaped_for_html(&self.0.to_string())))
     }
 }

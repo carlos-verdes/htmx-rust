@@ -32,14 +32,13 @@ pub struct FailureView(Failure);
 
 impl View for FailureView {
     fn title(&self) -> String {
-        self.0.error().kind().to_string()
+        self.0.kind().to_string()
     }
 
     fn draw(&self, _outlet: &Outlet) -> Html {
-        let error = self.0.error();
         html! {
-            h1 { (error.kind()) }
-            p { (error) }
+            h1 { (self.0.kind()) }
+            p { (self.0) }
         }
         .into()
     }
