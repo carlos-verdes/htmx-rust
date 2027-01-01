@@ -135,6 +135,21 @@ async fn status_and_html_answered_for_the_doctor_it_fails_to_find(
     (answer.status(), html_of(answer).await)
 }
 
+const KNOWN_ONLY_TO_A_DEVELOPER: [&str; 4] = [
+    "the table of doctors has no such row",
+    "select_doctor",
+    "db-1.internal",
+    "connection reset by peer",
+];
+
+fn an_internal_error_with_what_only_a_developer_knows() -> Error {
+    let [message, operation, host, source] = KNOWN_ONLY_TO_A_DEVELOPER;
+    Error::internal(message)
+        .with_operation(operation)
+        .with_context("host", host)
+        .with_source(io::Error::other(source))
+}
+
 #[tokio::test]
 async fn a_use_case_that_fails_answers_the_status_of_the_kind_of_its_error() {
     for (kind, status_of_the_kind) in STATUS_OF_EACH_KIND {
@@ -182,27 +197,17 @@ fn a_failure_gives_the_kind_of_its_error_and_whether_and_when_to_retry() {
 
 #[test]
 fn a_failure_prints_nothing_its_error_holds_for_a_developer_with_display_or_with_debug() {
-    let failure = Failure::from(
-        Error::internal("the table of doctors has no such row")
-            .with_operation("select_doctor")
-            .with_context("host", "db-1.internal")
-            .with_source(io::Error::other("connection reset by peer")),
-    );
+    let failure = Failure::from(an_internal_error_with_what_only_a_developer_knows());
 
     let displayed = failure.to_string();
     let debugged = format!("{failure:?} {failure:#?}");
 
     assert_eq!(displayed, "Internal server error");
     assert!(debugged.contains("Internal server error"), "{debugged}");
-    for known_only_to_a_developer in [
-        "the table of doctors has no such row",
-        "select_doctor",
-        "db-1.internal",
-        "connection reset by peer",
-        file!(),
-    ] {
+    for known_only_to_a_developer in KNOWN_ONLY_TO_A_DEVELOPER {
         assert!(!debugged.contains(known_only_to_a_developer), "{debugged}");
     }
+    assert!(!debugged.contains(file!()), "{debugged}");
 }
 
 #[tokio::test]
@@ -256,12 +261,9 @@ async fn a_use_case_that_does_not_fail_is_answered_200_with_what_its_view_draws_
 
 #[tokio::test]
 async fn the_answer_to_an_internal_error_holds_none_of_its_message_context_operation_or_source() {
-    let clinic = Clinic::that_fails_to_find_a_doctor_with(|| {
-        Error::internal("the table of doctors has no such row")
-            .with_operation("select_doctor")
-            .with_context("host", "db-1.internal")
-            .with_source(io::Error::other("connection reset by peer"))
-    });
+    let clinic = Clinic::that_fails_to_find_a_doctor_with(
+        an_internal_error_with_what_only_a_developer_knows,
+    );
 
     let answer = answer_to_get(&app_of(clinic), DOCTOR_THE_CLINIC_FAILS_TO_FIND).await;
 
@@ -272,12 +274,7 @@ async fn the_answer_to_an_internal_error_holds_none_of_its_message_context_opera
         html,
         in_the_failure_page("Internal Error", "<p>Internal server error</p>")
     );
-    for known_only_to_a_developer in [
-        "the table of doctors has no such row",
-        "select_doctor",
-        "db-1.internal",
-        "connection reset by peer",
-    ] {
+    for known_only_to_a_developer in KNOWN_ONLY_TO_A_DEVELOPER {
         assert!(!html.contains(known_only_to_a_developer), "{html}");
         assert!(!headers.contains(known_only_to_a_developer), "{headers}");
     }
